@@ -16,7 +16,10 @@ import {
   CheckCircle2,
   Clock,
   Calendar,
-  CheckCheck
+  CheckCheck,
+  PauseCircle,
+  XCircle,
+  Archive
 } from 'lucide-react';
 
 const SUMMARY_CARDS = [
@@ -28,35 +31,53 @@ const SUMMARY_CARDS = [
     chipClass: 'bg-blue-500/12 dark:bg-sky-400/15 text-blue-600 dark:text-sky-400'
   },
   {
-    id: 'Pending',
-    label: 'Pending',
+    id: 'Submitted',
+    label: 'Submitted',
+    shortLabel: 'Submitted',
     icon: Clock,
-    chipClass: 'bg-amber-500/12 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400'
+    chipClass: 'bg-blue-500/12 dark:bg-sky-400/15 text-blue-600 dark:text-sky-400'
   },
   {
-    id: 'Approved',
-    label: 'Approved',
-    icon: CheckCircle2,
-    chipClass: 'bg-sky-500/12 dark:bg-sky-400/15 text-sky-600 dark:text-sky-400'
-  },
-  {
-    id: 'Scheduled',
-    label: 'Scheduled',
+    id: 'Assigned',
+    label: 'Assigned',
+    shortLabel: 'Assigned',
     icon: Calendar,
     chipClass: 'bg-indigo-500/12 dark:bg-indigo-400/15 text-indigo-600 dark:text-indigo-400'
   },
   {
     id: 'In Progress',
     label: 'In Progress',
-    shortLabel: 'Progress',
+    shortLabel: 'In Progress',
     icon: Wrench,
-    chipClass: 'bg-blue-500/12 dark:bg-cyan-400/15 text-blue-700 dark:text-cyan-400'
+    chipClass: 'bg-sky-500/12 dark:bg-cyan-400/15 text-sky-700 dark:text-cyan-400'
   },
   {
     id: 'Completed',
     label: 'Completed',
+    shortLabel: 'Completed',
     icon: CheckCheck,
     chipClass: 'bg-emerald-500/12 dark:bg-emerald-400/15 text-emerald-600 dark:text-emerald-400'
+  },
+  {
+    id: 'Closed',
+    label: 'Closed',
+    shortLabel: 'Closed',
+    icon: Archive,
+    chipClass: 'bg-slate-500/12 dark:bg-slate-400/15 text-slate-700 dark:text-slate-300'
+  },
+  {
+    id: 'On Hold',
+    label: 'On Hold',
+    shortLabel: 'On Hold',
+    icon: PauseCircle,
+    chipClass: 'bg-amber-500/12 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400'
+  },
+  {
+    id: 'Cancelled',
+    label: 'Cancelled',
+    shortLabel: 'Cancelled',
+    icon: XCircle,
+    chipClass: 'bg-rose-500/12 dark:bg-rose-400/15 text-rose-600 dark:text-rose-400'
   }
 ];
 
@@ -90,19 +111,26 @@ export default function ServicesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
 
-  // Summary counts in one pass
+  // Summary counts in one pass with 7-stage normalization
   const statusCounts = useMemo(() => {
     const counts = { all: serviceRequests.length };
     for (const req of serviceRequests) {
-      counts[req.status] = (counts[req.status] || 0) + 1;
+      let st = req.status;
+      if (st === 'Pending') st = 'Submitted';
+      if (st === 'Scheduled' || st === 'Approved') st = 'Assigned';
+      counts[st] = (counts[st] || 0) + 1;
     }
     return counts;
   }, [serviceRequests]);
 
   const filteredServices = useMemo(() => {
     return serviceRequests.filter((s) => {
+      let st = s.status;
+      if (st === 'Pending') st = 'Submitted';
+      if (st === 'Scheduled' || st === 'Approved') st = 'Assigned';
+
       // Tab status filter
-      if (activeTab !== 'all' && s.status !== activeTab) {
+      if (activeTab !== 'all' && st !== activeTab) {
         return false;
       }
 

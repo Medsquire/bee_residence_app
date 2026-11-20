@@ -53,12 +53,13 @@ export default function DashboardPage() {
 
   const overviewCards = [
     {
-      id: 'visitors',
-      label: 'Pending Visitors',
-      value: pendingVisitorsCount,
+      id: 'visitors-passes',
+      label: 'Visitors & Passes',
+      value: pendingVisitorsCount + activePassesCount,
+      subtitle: `${pendingVisitorsCount} pending · ${activePassesCount} passes`,
       icon: UserCheck,
       to: '/visitors',
-      variant: 'white',
+      variant: 'blue',
       hasPulse: pendingVisitorsCount > 0
     },
     {
@@ -67,14 +68,6 @@ export default function DashboardPage() {
       value: activeServicesCount,
       icon: Wrench,
       to: '/services',
-      variant: 'blue'
-    },
-    {
-      id: 'passes',
-      label: 'Upcoming Passes',
-      value: activePassesCount,
-      icon: QrCode,
-      to: '/visitors?tab=pre-approved',
       variant: 'white'
     },
     {
@@ -135,8 +128,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* 6 Compact White & Blue Glassmorphism Cards (3 per row) */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+      {/* Single Row of 5 Compact Overview Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
         {overviewCards.map((card) => {
           const Icon = card.icon;
           const isBlueCard = card.variant === 'blue';
@@ -190,9 +183,14 @@ export default function DashboardPage() {
                 <p className="text-lg sm:text-[22px] font-normal text-black dark:text-white tracking-tight leading-none tabular-nums">
                   {card.value}
                 </p>
-                <p className="text-[11px] sm:text-xs font-normal text-black dark:text-white mt-1 sm:mt-1.5 leading-snug line-clamp-2">
+                <p className="text-[11px] sm:text-xs font-normal text-black dark:text-white mt-1 sm:mt-1.5 leading-snug line-clamp-1">
                   {card.label}
                 </p>
+                {card.subtitle && (
+                  <p className="text-[9.5px] sm:text-[10px] text-blue-600 dark:text-sky-300 font-medium mt-0.5 truncate">
+                    {card.subtitle}
+                  </p>
+                )}
               </div>
             </button>
           );

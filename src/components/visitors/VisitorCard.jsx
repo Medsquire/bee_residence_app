@@ -52,7 +52,16 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
   return (
     <>
       <div
-        className={`rounded-2xl transition-all duration-200 overflow-hidden h-full flex flex-col justify-between ${
+        role="button"
+        tabIndex={0}
+        onClick={() => onInspect(visitor)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onInspect(visitor);
+          }
+        }}
+        className={`rounded-2xl transition-all duration-200 overflow-hidden h-full flex flex-col justify-between cursor-pointer group hover:-translate-y-0.5 active:scale-[0.99] ${
           isPending ? 'glass-stat-blue' : 'glass-stat-white'
         }`}
       >
@@ -127,38 +136,36 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
         </div>
       </div>
 
-      {/* Frosted Glass Icon-Only Action Bar */}
+      {/* Frosted Glass 2-Button Action Bar (Left: Reject, Right: Approve) */}
       {isPending ? (
         <div className="px-3 sm:px-3.5 pb-3 pt-0.5 mt-auto">
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/45 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70 shadow-xs">
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/45 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70 shadow-xs">
             <button
               type="button"
-              onClick={() => onInspect(visitor)}
-              title="View Details"
-              aria-label="View Details"
-              className="h-8 rounded-xl bg-white/75 dark:bg-slate-800/75 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white hover:text-blue-600 dark:hover:text-sky-400 hover:bg-white inline-flex items-center justify-center active:scale-[0.97] transition-all"
-            >
-              <Eye className="w-4 h-4" strokeWidth={1.6} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onDecision(visitor, 'Approved')}
-              title="Approve Entry"
-              aria-label="Approve Entry"
-              className="h-8 rounded-xl bg-gradient-to-r from-blue-600/90 to-sky-500/90 border border-blue-400/40 text-white shadow-xs shadow-blue-500/20 hover:from-blue-600 hover:to-sky-500 inline-flex items-center justify-center active:scale-[0.97] transition-all"
-            >
-              <Check className="w-4 h-4" strokeWidth={2} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onDecision(visitor, 'Rejected')}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDecision(visitor, 'Rejected');
+              }}
               title="Reject Entry"
               aria-label="Reject Entry"
-              className="h-8 rounded-xl bg-rose-50/75 dark:bg-rose-950/45 border border-rose-200/75 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center justify-center active:scale-[0.97] transition-all"
+              className="h-8.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center justify-center gap-1.5 text-xs font-medium active:scale-[0.97] transition-all cursor-pointer"
             >
-              <X className="w-4 h-4" strokeWidth={1.8} />
+              <X className="w-4 h-4" strokeWidth={2} />
+              <span>Reject</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDecision(visitor, 'Approved');
+              }}
+              title="Approve Entry"
+              aria-label="Approve Entry"
+              className="h-8.5 rounded-xl bg-gradient-to-r from-blue-600/90 to-sky-500/90 border border-blue-400/40 text-white shadow-xs shadow-blue-500/20 hover:from-blue-600 hover:to-sky-500 inline-flex items-center justify-center gap-1.5 text-xs font-medium active:scale-[0.97] transition-all cursor-pointer"
+            >
+              <Check className="w-4 h-4" strokeWidth={2.2} />
+              <span>Approve</span>
             </button>
           </div>
         </div>

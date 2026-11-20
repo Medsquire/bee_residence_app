@@ -166,48 +166,73 @@ export const INITIAL_VISITORS = [
 
 export const INITIAL_SERVICE_REQUESTS = [
   {
+    id: 'TKT-2026-745',
+    category: 'Air Conditioning',
+    title: 'Master Bedroom AC cooling low & filter cleaning',
+    description: 'Daikin 1.5 ton split AC in master bedroom not cooling effectively. Might need gas pressure check and general seasonal servicing.',
+    urgency: 'Normal',
+    status: 'Submitted',
+    preferredDate: '2026-11-14',
+    preferredTimeSlot: 'Afternoon (12:00 PM - 03:00 PM)',
+    confirmedDate: null,
+    confirmedTimeSlot: null,
+    technician: null,
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 4).toISOString(),
+    createdBy: 'Rajesh Kumar',
+    photos: [],
+    history: [
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 4).toISOString(), note: 'Request submitted by Rajesh Kumar' }
+    ]
+  },
+  {
     id: 'TKT-2026-819',
     category: 'Plumbing',
     title: 'Kitchen sink pipe dripping water',
     description: 'The drainage pipe beneath the kitchen sink has a slow leak at the U-joint. Water accumulates on the cabinet floor.',
-    urgency: 'High', // Urgent, High, Normal, Can Wait
-    status: 'Scheduled', // Pending, Approved, Scheduled, In Progress, Completed, Cancelled
-    preferredDate: '2026-10-24',
+    urgency: 'High',
+    status: 'Assigned',
+    preferredDate: '2026-11-13',
     preferredTimeSlot: 'Morning (09:00 AM - 12:00 PM)',
-    confirmedDate: '2026-10-24',
-    confirmedTimeSlot: '10:30 AM',
+    confirmedDate: '2026-11-13',
+    confirmedTimeSlot: '11:00 AM',
     technician: {
       name: 'Mohammad Farooq',
       phone: '+91 98450 12345',
       agency: 'Society Maintenance Facility',
       rating: 4.8
     },
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 28).toISOString(),
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
     createdBy: 'Priya Kumar',
     photos: [],
     history: [
-      { status: 'Pending', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 28).toISOString(), note: 'Request submitted by Priya Kumar' },
-      { status: 'Approved', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), note: 'Approved by Facility Manager Arvind Rao' },
-      { status: 'Scheduled', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(), note: 'Technician Mohammad Farooq assigned for 24 Oct, 10:30 AM' }
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), note: 'Request submitted by Priya Kumar' },
+      { status: 'Assigned', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(), note: 'Technician Mohammad Farooq assigned for 13 Nov, 11:00 AM' }
     ]
   },
   {
-    id: 'TKT-2026-745',
-    category: 'Air Conditioning',
-    title: 'Master Bedroom AC cooling low & filter cleaning',
-    description: 'Daikin 1.5 ton split AC in master bedroom not cooling effectively. Might need gas pressure check and general seasonal servicing.',
+    id: 'TKT-2026-902',
+    category: 'Painting',
+    title: 'Balcony safety grill touch-up & rust proofing',
+    description: 'Balcony railing iron bars showing corrosion marks after monsoon rains.',
     urgency: 'Normal',
-    status: 'Pending',
-    preferredDate: '2026-10-26',
-    preferredTimeSlot: 'Afternoon (12:00 PM - 03:00 PM)',
-    confirmedDate: null,
-    confirmedTimeSlot: null,
-    technician: null,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
+    status: 'In Progress',
+    preferredDate: '2026-11-13',
+    preferredTimeSlot: 'Morning (09:00 AM - 12:00 PM)',
+    confirmedDate: '2026-11-13',
+    confirmedTimeSlot: '10:00 AM',
+    technician: {
+      name: 'Arjun Das',
+      phone: '+91 97412 88990',
+      agency: 'Bee Hive Resident Services',
+      rating: 4.7
+    },
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 30).toISOString(),
     createdBy: 'Rajesh Kumar',
     photos: [],
     history: [
-      { status: 'Pending', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(), note: 'Request logged by Rajesh Kumar' }
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 30).toISOString(), note: 'Request submitted' },
+      { status: 'Assigned', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 20).toISOString(), note: 'Technician Arjun Das assigned' },
+      { status: 'In Progress', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(), note: 'Work commenced on site' }
     ]
   },
   {
@@ -217,9 +242,9 @@ export const INITIAL_SERVICE_REQUESTS = [
     description: 'Switch box on North living room wall makes buzzing/sparking noise when turned on. Repaired immediately for safety.',
     urgency: 'Urgent',
     status: 'Completed',
-    preferredDate: '2026-10-20',
+    preferredDate: '2026-11-10',
     preferredTimeSlot: 'Morning (09:00 AM - 12:00 PM)',
-    confirmedDate: '2026-10-20',
+    confirmedDate: '2026-11-10',
     confirmedTimeSlot: '11:00 AM',
     technician: {
       name: 'Ravi Teja',
@@ -227,16 +252,93 @@ export const INITIAL_SERVICE_REQUESTS = [
       agency: 'Bee Hive Resident Services',
       rating: 4.9
     },
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
-    completedAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
+    completedAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
     createdBy: 'Rajesh Kumar',
     photos: [],
     history: [
-      { status: 'Pending', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(), note: 'Request logged' },
-      { status: 'Approved', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 94).toISOString(), note: 'Prioritized as urgent electrical' },
-      { status: 'Scheduled', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 90).toISOString(), note: 'Ravi Teja assigned' },
-      { status: 'In Progress', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 74).toISOString(), note: 'Technician on premise' },
-      { status: 'Completed', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(), note: 'Replaced rocker switch and tightened MCB terminal' }
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(), note: 'Request logged' },
+      { status: 'Assigned', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 68).toISOString(), note: 'Ravi Teja assigned' },
+      { status: 'In Progress', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 52).toISOString(), note: 'Technician on premise' },
+      { status: 'Completed', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(), note: 'Replaced rocker switch and tightened MCB terminal' }
+    ]
+  },
+  {
+    id: 'TKT-2026-508',
+    category: 'Water Pump and Motor',
+    title: 'Water filter cartridge & RO membrane change',
+    description: 'Scheduled semi-annual RO service and sediment pre-filter replacement.',
+    urgency: 'Normal',
+    status: 'Closed',
+    preferredDate: '2026-11-05',
+    preferredTimeSlot: 'Afternoon (12:00 PM - 03:00 PM)',
+    confirmedDate: '2026-11-05',
+    confirmedTimeSlot: '01:30 PM',
+    technician: {
+      name: 'Karthik Rao',
+      phone: '+91 99011 44556',
+      agency: 'PureWater Solutions',
+      rating: 5.0
+    },
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 160).toISOString(),
+    completedAt: new Date(Date.now() - 1000 * 60 * 60 * 140).toISOString(),
+    closedAt: new Date(Date.now() - 1000 * 60 * 60 * 130).toISOString(),
+    createdBy: 'Priya Kumar',
+    photos: [],
+    history: [
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 160).toISOString(), note: 'Request logged' },
+      { status: 'Assigned', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 155).toISOString(), note: 'Technician assigned' },
+      { status: 'In Progress', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 145).toISOString(), note: 'Filter replacement executed' },
+      { status: 'Completed', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 140).toISOString(), note: 'Service concluded' },
+      { status: 'Closed', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 130).toISOString(), note: 'Resident signed completion receipt' }
+    ]
+  },
+  {
+    id: 'TKT-2026-441',
+    category: 'Apartment Issues',
+    title: 'Bathroom geyser heating coil replacement',
+    description: 'Guest bathroom geyser tripping MCB whenever switched on. Heating element needs replacement.',
+    urgency: 'High',
+    status: 'On Hold',
+    holdReason: 'Waiting for original OEM 2kW heating element delivery from distributor',
+    preferredDate: '2026-11-11',
+    preferredTimeSlot: 'Morning (09:00 AM - 12:00 PM)',
+    confirmedDate: '2026-11-11',
+    confirmedTimeSlot: '11:30 AM',
+    technician: {
+      name: 'Ravi Teja',
+      phone: '+91 98800 55443',
+      agency: 'Bee Hive Resident Services',
+      rating: 4.9
+    },
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
+    createdBy: 'Rajesh Kumar',
+    photos: [],
+    history: [
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(), note: 'Request submitted' },
+      { status: 'Assigned', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 40).toISOString(), note: 'Technician Ravi Teja assigned' },
+      { status: 'On Hold', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 20).toISOString(), note: 'Placed on hold: Waiting for OEM 2kW heating coil' }
+    ]
+  },
+  {
+    id: 'TKT-2026-319',
+    category: 'Cleaning',
+    title: 'Sofa upholstery deep shampooing',
+    description: 'Living room 5-seater fabric sofa dry foam cleaning.',
+    urgency: 'Normal',
+    status: 'Cancelled',
+    preferredDate: '2026-11-08',
+    preferredTimeSlot: 'Morning (09:00 AM - 12:00 PM)',
+    confirmedDate: null,
+    confirmedTimeSlot: null,
+    technician: null,
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 120).toISOString(),
+    cancelledAt: new Date(Date.now() - 1000 * 60 * 60 * 115).toISOString(),
+    createdBy: 'Rajesh Kumar',
+    photos: [],
+    history: [
+      { status: 'Submitted', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 120).toISOString(), note: 'Request logged' },
+      { status: 'Cancelled', timestamp: new Date(Date.now() - 1000 * 60 * 60 * 115).toISOString(), note: 'Cancelled by resident' }
     ]
   }
 ];
@@ -479,4 +581,153 @@ export const EMERGENCY_CONTACTS = [
   { title: 'Bee Hive Society Helpdesk', phone: '+91 80 4455 0000', role: 'Administrative Queries' },
   { title: 'Local Police Station (Bellandur)', phone: '112 / +91 80 2294 2568', role: 'Emergency Services' },
   { title: 'Sakra World Hospital Ambulance', phone: '108 / +91 80 4969 4969', role: 'Medical Emergency' }
+];
+
+export const INITIAL_PETS = [
+  {
+    id: 'PET-001',
+    name: 'Bruno',
+    species: 'Dog',
+    breed: 'Golden Retriever',
+    age: '2.5 Years',
+    gender: 'Male',
+    photo: 'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&q=80&w=400',
+    tagNumber: 'BEE-PET-1204-A',
+    microchipId: '985141002345678',
+    vaccinated: true,
+    vaccineExpiry: '15 Mar 2027',
+    notes: 'Friendly with children. Cleared for society pet park access.'
+  },
+  {
+    id: 'PET-002',
+    name: 'Milo',
+    species: 'Cat',
+    breed: 'Persian Blue',
+    age: '1.5 Years',
+    gender: 'Female',
+    photo: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&q=80&w=400',
+    tagNumber: 'BEE-PET-1204-B',
+    microchipId: '985141009876543',
+    vaccinated: true,
+    vaccineExpiry: '20 Jan 2027',
+    notes: 'Indoor apartment cat. Fully vaccinated against rabies and FPV.'
+  }
+];
+
+export const INITIAL_AMENITIES = [
+  {
+    id: 'AMN-001',
+    name: 'Grand Banquet & Function Hall',
+    category: 'Hall',
+    capacity: '150 Guests',
+    location: 'Clubhouse, Level 1',
+    timings: '09:00 AM – 11:00 PM',
+    rate: '₹ 5,000 / slot + refundable deposit',
+    image: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&q=80&w=600',
+    description: 'Air-conditioned multi-purpose banquet hall with stage, AV sound system, banquet seating, and food catering pantry.',
+    rules: 'Music allowed until 10:00 PM. Outside catering allowed. Cleaning deposit applies.',
+    slotDuration: 'Half Day / Full Day',
+    slots: ['Morning (09:00 AM – 03:00 PM)', 'Evening (05:00 PM – 11:00 PM)', 'Full Day (09:00 AM – 11:00 PM)']
+  },
+  {
+    id: 'AMN-002',
+    name: 'Party Lawn & Gazebo Deck',
+    category: 'Lawn',
+    capacity: '80 Guests',
+    location: 'Clubhouse Gardens',
+    timings: '04:00 PM – 10:30 PM',
+    rate: '₹ 2,500 / slot',
+    image: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?auto=format&fit=crop&q=80&w=600',
+    description: 'Open-air lush manicured lawn with ambient fairy lights, barbecue counter, and shaded pavilion.',
+    rules: 'Ideal for get-togethers and birthday celebrations. Moderate acoustic sound levels.',
+    slotDuration: 'Evening Slot',
+    slots: ['Evening (04:00 PM – 07:30 PM)', 'Night (07:30 PM – 10:30 PM)']
+  },
+  {
+    id: 'AMN-003',
+    name: 'Indoor Badminton Court',
+    category: 'Sports',
+    capacity: '4 Players',
+    location: 'Clubhouse, Level 2',
+    timings: '06:00 AM – 10:00 PM',
+    rate: 'Free for Residents (1 hr/day)',
+    image: 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&q=80&w=600',
+    description: 'BWF standard synthetic wooden court with professional LED glare-free lighting and air cooling.',
+    rules: 'Non-marking sports shoes mandatory. Max 2 slots per flat per week.',
+    slotDuration: '1 Hour Slots',
+    slots: ['06:00 AM – 07:00 AM', '07:00 AM – 08:00 AM', '06:00 PM – 07:00 PM', '07:00 PM – 08:00 PM', '08:00 PM – 09:00 PM']
+  },
+  {
+    id: 'AMN-004',
+    name: 'Rooftop Infinity Swimming Pool',
+    category: 'Aquatics',
+    capacity: '25 Swimmers',
+    location: 'Clubhouse Rooftop, Level 4',
+    timings: '06:30 AM – 09:30 PM',
+    rate: 'Resident Pass Included',
+    image: 'https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&q=80&w=600',
+    description: 'Temperature-regulated infinity swimming pool with separate kids splash pool, sun loungers, and lifeguard on duty.',
+    rules: 'Proper synthetic nylon swimwear required. Shower before entering.',
+    slotDuration: 'Open Access / Lane Booking',
+    slots: ['Morning Slot (06:30 AM – 10:00 AM)', 'Afternoon Slot (04:00 PM – 07:00 PM)', 'Evening Slot (07:00 PM – 09:30 PM)']
+  },
+  {
+    id: 'AMN-005',
+    name: 'Private Mini Theatre',
+    category: 'Entertainment',
+    capacity: '24 Seats',
+    location: 'Clubhouse, Level 2',
+    timings: '10:00 AM – 11:00 PM',
+    rate: '₹ 1,200 / 3 hr screening',
+    image: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&q=80&w=600',
+    description: '4K laser projection screening room with Dolby Atmos surround sound, luxury recliners, and streaming setup (Netflix/Hotstar/AppleTV).',
+    rules: 'No heavy greasy snacks inside. Maximum 24 occupants.',
+    slotDuration: '3 Hours',
+    slots: ['Matinee (11:00 AM – 02:00 PM)', 'Evening Show (04:00 PM – 07:00 PM)', 'Night Show (08:00 PM – 11:00 PM)']
+  },
+  {
+    id: 'AMN-006',
+    name: 'Clubhouse Health & Fitness Gym',
+    category: 'Fitness',
+    capacity: '20 Persons',
+    location: 'Clubhouse, Level 1',
+    timings: '05:30 AM – 10:30 PM',
+    rate: 'Resident Access',
+    image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&q=80&w=600',
+    description: 'Fully equipped fitness center with LifeFitness treadmills, ellipticals, free weights, resistance machines, and stretch mats.',
+    rules: 'Carry gym towel and water bottle. Clean machines after use.',
+    slotDuration: 'Open Resident Access',
+    slots: ['Morning (05:30 AM – 11:00 AM)', 'Evening (05:00 PM – 10:30 PM)']
+  }
+];
+
+export const INITIAL_AMENITY_BOOKINGS = [
+  {
+    id: 'BKG-001',
+    amenityId: 'AMN-001',
+    amenityName: 'Grand Banquet & Function Hall',
+    bookedBy: 'Rajesh Kumar',
+    flatNumber: 'Flat 1204',
+    date: '2026-11-21',
+    slot: 'Evening (05:00 PM – 11:00 PM)',
+    purpose: 'Aarav Birthday Celebration (50 guests)',
+    status: 'Confirmed',
+    guestCount: 50,
+    bookingRef: 'BEE-HALL-8492',
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString()
+  },
+  {
+    id: 'BKG-002',
+    amenityId: 'AMN-003',
+    amenityName: 'Indoor Badminton Court',
+    bookedBy: 'Priya Kumar',
+    flatNumber: 'Flat 1204',
+    date: '2026-11-14',
+    slot: '07:00 AM – 08:00 AM',
+    purpose: 'Morning practice session',
+    status: 'Confirmed',
+    guestCount: 2,
+    bookingRef: 'BEE-SPRT-1093',
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString()
+  }
 ];

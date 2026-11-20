@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
-import { Car, Bike, Zap, User, Hash, Palette, MapPin } from 'lucide-react';
+import { Car, Bike, Zap, User, Hash, Palette, MapPin, Camera, X } from 'lucide-react';
 
 const VEHICLE_TYPES = ['Car', 'Two-Wheeler', 'Electric Vehicle', 'Other'];
 
@@ -52,6 +52,23 @@ export default function VehicleFormModal({ isOpen, onClose, vehicleToEdit = null
     }
     setErrors({});
   }, [vehicleToEdit, currentUser, household, isOpen]);
+
+  const fileInputRef = useRef(null);
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+
+    const reader = new FileReader();
+    reader.onload = (uploadEvent) => {
+      const dataUrl = uploadEvent.target?.result;
+      if (dataUrl) {
+        setFormData((prev) => ({ ...prev, photo: dataUrl }));
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -265,6 +282,73 @@ export default function VehicleFormModal({ isOpen, onClose, vehicleToEdit = null
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Vehicle Photo (Optional) */}
+        <div>
+          <label className="block text-xs font-bold text-blue-950 mb-1.5">
+            Vehicle Photo <span className="font-normal text-black/50 dark:text-slate-400">(Optional)</span>
+          </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoUpload}
+            className="hidden"
+          />
+
+          <div className="p-2.5 sm:p-3 rounded-2xl bg-white/50 dark:bg-slate-800/50 border border-dashed border-blue-200/80 dark:border-slate-700/80 backdrop-blur-md">
+            {formData.photo ? (
+              <div className="flex items-center gap-3">
+                <div className="relative group w-20 h-16 sm:w-24 sm:h-16 rounded-xl overflow-hidden border border-white/80 dark:border-slate-600 shadow-xs shrink-0">
+                  <img
+                    src={formData.photo}
+                    alt="Vehicle preview"
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, photo: '' }))}
+                    title="Remove photo"
+                    aria-label="Remove vehicle photo"
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+                  >
+                    <X className="w-3 h-3" strokeWidth={2} />
+                  </button>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-black dark:text-white truncate">Photo attached</p>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-xs text-blue-600 dark:text-sky-400 hover:underline mt-0.5 inline-block cursor-pointer font-medium"
+                  >
+                    Change photo
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-16 h-14 sm:w-20 sm:h-16 rounded-xl border border-dashed border-blue-400/60 dark:border-sky-500/50 bg-blue-50/50 dark:bg-slate-700/40 hover:bg-blue-100/60 dark:hover:bg-slate-700/70 text-blue-600 dark:text-sky-300 flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer group shrink-0"
+                  title="Upload vehicle photo"
+                >
+                  <Camera className="w-4 h-4 sm:w-5 sm:h-5 group-hover:scale-110 transition-transform" strokeWidth={1.8} />
+                  <span className="text-[10px] font-medium leading-none">Add Photo</span>
+                </button>
+                <div className="flex-1 text-left">
+                  <p className="text-xs font-medium text-black/80 dark:text-white/90">
+                    Upload vehicle photo
+                  </p>
+                  <p className="text-[11px] text-black/50 dark:text-slate-400">
+                    Assists security guards with visual barrier clearance
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer buttons */}

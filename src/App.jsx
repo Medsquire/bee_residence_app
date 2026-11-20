@@ -13,6 +13,7 @@ import ServicesPage from './pages/ServicesPage';
 import VehiclesPage from './pages/VehiclesPage';
 import NotificationsPage from './pages/NotificationsPage';
 import FamilyPage from './pages/FamilyPage';
+import ClubAccessPage from './pages/ClubAccessPage';
 import ProfilePage from './pages/ProfilePage';
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -69,6 +70,7 @@ function AppRoutes() {
         <Route path="vehicles" element={<VehiclesPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="family" element={<FamilyPage />} />
+        <Route path="club-access" element={<ClubAccessPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

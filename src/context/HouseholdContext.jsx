@@ -8,7 +8,10 @@ import {
   INITIAL_VEHICLES,
   INITIAL_NOTIFICATIONS,
   INITIAL_ANNOUNCEMENTS,
-  INITIAL_ACTIVITY_LOGS
+  INITIAL_ACTIVITY_LOGS,
+  INITIAL_PETS,
+  INITIAL_AMENITIES,
+  INITIAL_AMENITY_BOOKINGS
 } from '../data';
 import { loadFromStorage, saveToStorage } from '../utils/storage';
 import { generateTicketId, generateId, generateOtp } from '../utils/formatters';
@@ -21,7 +24,14 @@ export function HouseholdProvider({ children }) {
   // Load or initialize state from localStorage
   const [data, setData] = useState(() => {
     const saved = loadFromStorage(STORAGE_KEY, null);
-    if (saved) return saved;
+    if (saved) {
+      return {
+        ...saved,
+        pets: saved.pets && saved.pets.length > 0 ? saved.pets : INITIAL_PETS,
+        amenities: saved.amenities && saved.amenities.length > 0 ? saved.amenities : INITIAL_AMENITIES,
+        amenityBookings: saved.amenityBookings && saved.amenityBookings.length > 0 ? saved.amenityBookings : INITIAL_AMENITY_BOOKINGS
+      };
+    }
     return {
       household: INITIAL_HOUSEHOLD,
       members: INITIAL_USERS,
@@ -31,7 +41,10 @@ export function HouseholdProvider({ children }) {
       vehicles: INITIAL_VEHICLES,
       notifications: INITIAL_NOTIFICATIONS,
       announcements: INITIAL_ANNOUNCEMENTS,
-      activityLogs: INITIAL_ACTIVITY_LOGS
+      activityLogs: INITIAL_ACTIVITY_LOGS,
+      pets: INITIAL_PETS,
+      amenities: INITIAL_AMENITIES,
+      amenityBookings: INITIAL_AMENITY_BOOKINGS
     };
   });
 
@@ -54,7 +67,10 @@ export function HouseholdProvider({ children }) {
       vehicles: INITIAL_VEHICLES,
       notifications: INITIAL_NOTIFICATIONS,
       announcements: INITIAL_ANNOUNCEMENTS,
-      activityLogs: INITIAL_ACTIVITY_LOGS
+      activityLogs: INITIAL_ACTIVITY_LOGS,
+      pets: INITIAL_PETS,
+      amenities: INITIAL_AMENITIES,
+      amenityBookings: INITIAL_AMENITY_BOOKINGS
     };
     dataRef.current = fresh;
     setData(fresh);
@@ -245,7 +261,7 @@ export function HouseholdProvider({ children }) {
   }, []);
 
   // -------------------------------------------------------------
-  // MODULE D: HOME SERVICES
+  // MODULE D: HOME SERVICES (7 Stages: Submitted -> Assigned -> In Progress -> Completed -> Closed, plus On Hold & Cancelled)
   // -------------------------------------------------------------
   const addServiceRequest = useCallback((reqData, user) => {
     const ticketId = generateTicketId();
@@ -257,7 +273,7 @@ export function HouseholdProvider({ children }) {
       title: reqData.title,
       description: reqData.description,
       urgency: reqData.urgency || 'Normal',
-      status: 'Pending',
+      status: 'Submitted',
       preferredDate: reqData.preferredDate,
       preferredTimeSlot: reqData.preferredTimeSlot,
       confirmedDate: null,
@@ -268,9 +284,9 @@ export function HouseholdProvider({ children }) {
       photos: reqData.photos || [],
       history: [
         {
-          status: 'Pending',
+          status: 'Submitted',
           timestamp: now,
-          note: `Request raised by ${user?.name || 'Resident'}`
+          note: `Request submitted by ${user?.name || 'Resident'}`
         }
       ]
     };
@@ -309,13 +325,19 @@ export function HouseholdProvider({ children }) {
 
   // Advance service lifecycle for demo testing
   const advanceServiceStatus = useCallback((ticketId) => {
-    const lifecycle = ['Pending', 'Approved', 'Scheduled', 'In Progress', 'Completed'];
+    // 5 primary sequential stages: Submitted -> Assigned -> In Progress -> Completed -> Closed
+    const lifecycle = ['Submitted', 'Assigned', 'In Progress', 'Completed', 'Closed'];
 
     setData((prev) => {
       const ticket = prev.serviceRequests.find((t) => t.id === ticketId);
       if (!ticket) return prev;
 
-      const currentIndex = lifecycle.indexOf(ticket.status);
+      // Handle legacy statuses
+      let normalizedStatus = ticket.status;
+      if (normalizedStatus === 'Pending') normalizedStatus = 'Submitted';
+      if (normalizedStatus === 'Scheduled' || normalizedStatus === 'Approved') normalizedStatus = 'Assigned';
+
+      const currentIndex = lifecycle.indexOf(normalizedStatus);
       if (currentIndex === -1 || currentIndex >= lifecycle.length - 1) return prev;
 
       const nextStatus = lifecycle[currentIndex + 1];
@@ -325,7 +347,7 @@ export function HouseholdProvider({ children }) {
       let confirmedDate = ticket.confirmedDate;
       let confirmedTimeSlot = ticket.confirmedTimeSlot;
 
-      if (nextStatus === 'Scheduled' && !technicianUpdate) {
+      if (nextStatus === 'Assigned' && !technicianUpdate) {
         technicianUpdate = {
           name: 'Suresh Patil',
           phone: '+91 98450 77112',
@@ -343,6 +365,7 @@ export function HouseholdProvider({ children }) {
         confirmedDate,
         confirmedTimeSlot,
         ...(nextStatus === 'Completed' ? { completedAt: now } : {}),
+        ...(nextStatus === 'Closed' ? { closedAt: now } : {}),
         history: [
           ...ticket.history,
           {
@@ -370,6 +393,98 @@ export function HouseholdProvider({ children }) {
         ...prev,
         serviceRequests: prev.serviceRequests.map((t) => (t.id === ticketId ? updatedTicket : t)),
         notifications: [newNotif, ...prev.notifications]
+      };
+    });
+  }, []);
+
+  const holdServiceRequest = useCallback((ticketId, reason = 'Waiting for spare parts / resident confirmation', user) => {
+    const now = new Date().toISOString();
+    setData((prev) => {
+      const ticket = prev.serviceRequests.find((t) => t.id === ticketId);
+      if (!ticket) return prev;
+
+      const updated = {
+        ...ticket,
+        previousStatus: ticket.status,
+        status: 'On Hold',
+        holdReason: reason,
+        history: [
+          ...ticket.history,
+          {
+            status: 'On Hold',
+            timestamp: now,
+            note: `Placed on hold: ${reason}`
+          }
+        ]
+      };
+
+      return {
+        ...prev,
+        serviceRequests: prev.serviceRequests.map((t) => (t.id === ticketId ? updated : t))
+      };
+    });
+  }, []);
+
+  const resumeServiceRequest = useCallback((ticketId, user) => {
+    const now = new Date().toISOString();
+    setData((prev) => {
+      const ticket = prev.serviceRequests.find((t) => t.id === ticketId);
+      if (!ticket) return prev;
+
+      const resumedStatus = ticket.previousStatus || 'In Progress';
+      const updated = {
+        ...ticket,
+        status: resumedStatus,
+        history: [
+          ...ticket.history,
+          {
+            status: resumedStatus,
+            timestamp: now,
+            note: `Resumed back to ${resumedStatus}`
+          }
+        ]
+      };
+
+      return {
+        ...prev,
+        serviceRequests: prev.serviceRequests.map((t) => (t.id === ticketId ? updated : t))
+      };
+    });
+  }, []);
+
+  const closeServiceRequest = useCallback((ticketId, user) => {
+    const now = new Date().toISOString();
+    setData((prev) => {
+      const ticket = prev.serviceRequests.find((t) => t.id === ticketId);
+      if (!ticket) return prev;
+
+      const updated = {
+        ...ticket,
+        status: 'Closed',
+        closedAt: now,
+        history: [
+          ...ticket.history,
+          {
+            status: 'Closed',
+            timestamp: now,
+            note: `Ticket verified and closed by ${user?.name || 'Resident'}`
+          }
+        ]
+      };
+
+      const newLog = {
+        id: generateId('LOG'),
+        actorName: user?.name || 'Resident',
+        actorRole: user?.role || 'MEMBER',
+        action: `Closed service ticket ${ticketId}`,
+        timestamp: now,
+        icon: 'check-circle'
+      };
+
+      return {
+        ...prev,
+        serviceRequests: prev.serviceRequests.map((t) => (t.id === ticketId ? updated : t)),
+        activityLogs: [newLog, ...prev.activityLogs]
       };
     });
   }, []);
@@ -668,9 +783,152 @@ export function HouseholdProvider({ children }) {
     }));
   }, []);
 
+  // -------------------------------------------------------------
+  // MODULE I: PETS
+  // -------------------------------------------------------------
+  const addPet = useCallback((petData, user) => {
+    const petId = generateId('PET');
+    const newPet = {
+      id: petId,
+      name: petData.name,
+      species: petData.species || 'Dog',
+      breed: petData.breed || '',
+      age: petData.age || '',
+      gender: petData.gender || 'Male',
+      photo: petData.photo || '',
+      tagNumber: petData.tagNumber || `BEE-PET-1204-${petId.slice(-3)}`,
+      microchipId: petData.microchipId || '',
+      vaccinated: petData.vaccinated ?? true,
+      vaccineExpiry: petData.vaccineExpiry || '',
+      notes: petData.notes || '',
+      createdAt: new Date().toISOString()
+    };
+
+    const newLog = {
+      id: generateId('LOG'),
+      actorName: user?.name || 'Resident',
+      actorRole: user?.role || 'MEMBER',
+      action: `Registered pet ${newPet.name} (${newPet.species} - ${newPet.breed})`,
+      timestamp: new Date().toISOString(),
+      icon: 'heart'
+    };
+
+    setData((prev) => ({
+      ...prev,
+      pets: [...(prev.pets || []), newPet],
+      activityLogs: [newLog, ...prev.activityLogs]
+    }));
+
+    return { success: true, pet: newPet };
+  }, []);
+
+  const updatePet = useCallback((petId, updates, user) => {
+    setData((prev) => ({
+      ...prev,
+      pets: (prev.pets || []).map((p) => (p.id === petId ? { ...p, ...updates } : p))
+    }));
+    return { success: true };
+  }, []);
+
+  const deletePet = useCallback((petId, user) => {
+    setData((prev) => {
+      const target = (prev.pets || []).find((p) => p.id === petId);
+      const newLog = target ? {
+        id: generateId('LOG'),
+        actorName: user?.name || 'Resident',
+        actorRole: user?.role || 'HEAD',
+        action: `Removed pet ${target.name} from household`,
+        timestamp: new Date().toISOString(),
+        icon: 'trash'
+      } : null;
+
+      return {
+        ...prev,
+        pets: (prev.pets || []).filter((p) => p.id !== petId),
+        activityLogs: newLog ? [newLog, ...prev.activityLogs] : prev.activityLogs
+      };
+    });
+    return { success: true };
+  }, []);
+
+  // -------------------------------------------------------------
+  // MODULE J: CLUB ACCESS & AMENITY BOOKINGS
+  // -------------------------------------------------------------
+  const bookAmenity = useCallback((bookingData, user) => {
+    const bookingId = generateId('BKG');
+    const bookingRef = `BEE-RSV-${Math.floor(1000 + Math.random() * 9000)}`;
+    const now = new Date().toISOString();
+
+    const newBooking = {
+      id: bookingId,
+      bookingRef,
+      amenityId: bookingData.amenityId,
+      amenityName: bookingData.amenityName,
+      bookedBy: user?.name || 'Rajesh Kumar',
+      flatNumber: 'Flat 1204',
+      date: bookingData.date,
+      slot: bookingData.slot,
+      purpose: bookingData.purpose,
+      guestCount: bookingData.guestCount || 1,
+      specialInstructions: bookingData.specialInstructions || '',
+      status: 'Confirmed',
+      createdAt: now
+    };
+
+    const newLog = {
+      id: generateId('LOG'),
+      actorName: user?.name || 'Resident',
+      actorRole: user?.role || 'MEMBER',
+      action: `Reserved ${newBooking.amenityName} on ${newBooking.date} (${newBooking.slot})`,
+      timestamp: now,
+      icon: 'calendar'
+    };
+
+    const newNotif = {
+      id: generateId('NOTIF'),
+      title: 'Facility Booking Confirmed',
+      message: `Reservation confirmed for ${newBooking.amenityName} on ${newBooking.date} (${newBooking.slot}). Ref: ${bookingRef}`,
+      category: 'Club Access',
+      timestamp: now,
+      isRead: false,
+      priority: 'Normal',
+      link: '/club-access'
+    };
+
+    setData((prev) => ({
+      ...prev,
+      amenityBookings: [newBooking, ...(prev.amenityBookings || [])],
+      notifications: [newNotif, ...prev.notifications],
+      activityLogs: [newLog, ...prev.activityLogs]
+    }));
+
+    return { success: true, booking: newBooking };
+  }, []);
+
+  const cancelAmenityBooking = useCallback((bookingId, user) => {
+    setData((prev) => {
+      const target = (prev.amenityBookings || []).find((b) => b.id === bookingId);
+      const newLog = target ? {
+        id: generateId('LOG'),
+        actorName: user?.name || 'Resident',
+        actorRole: user?.role || 'MEMBER',
+        action: `Cancelled reservation for ${target.amenityName} (${target.bookingRef})`,
+        timestamp: new Date().toISOString(),
+        icon: 'calendar-x'
+      } : null;
+
+      return {
+        ...prev,
+        amenityBookings: (prev.amenityBookings || []).filter((b) => b.id !== bookingId),
+        activityLogs: newLog ? [newLog, ...prev.activityLogs] : prev.activityLogs
+      };
+    });
+    return { success: true };
+  }, []);
+
   // Summary counts
   const pendingVisitorsCount = data.visitors.filter((v) => v.status === 'Pending').length;
-  const activeServicesCount = data.serviceRequests.filter((s) => !['Completed', 'Cancelled'].includes(s.status)).length;
+  const activeServicesCount = data.serviceRequests.filter((s) => !['Completed', 'Closed', 'Cancelled'].includes(s.status)).length;
   const activePassesCount = data.preApprovedPasses.filter((p) => p.status === 'Active').length;
   const vehiclesCount = data.vehicles.length;
   const unreadNotificationsCount = data.notifications.filter((n) => !n.isRead).length;
@@ -687,6 +945,9 @@ export function HouseholdProvider({ children }) {
         notifications: data.notifications,
         announcements: data.announcements,
         activityLogs: data.activityLogs,
+        pets: data.pets || [],
+        amenities: data.amenities || [],
+        amenityBookings: data.amenityBookings || [],
         pendingVisitorsCount,
         activeServicesCount,
         activePassesCount,
@@ -696,6 +957,9 @@ export function HouseholdProvider({ children }) {
         simulateIncomingVisitor,
         addServiceRequest,
         advanceServiceStatus,
+        holdServiceRequest,
+        resumeServiceRequest,
+        closeServiceRequest,
         cancelServiceRequest,
         createPreApprovedPass,
         cancelPass,
@@ -706,6 +970,11 @@ export function HouseholdProvider({ children }) {
         addFamilyMember,
         updateFamilyMember,
         removeFamilyMember,
+        addPet,
+        updatePet,
+        deletePet,
+        bookAmenity,
+        cancelAmenityBooking,
         markNotificationRead,
         markAllNotificationsRead,
         deleteNotification,

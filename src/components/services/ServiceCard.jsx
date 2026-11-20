@@ -48,12 +48,17 @@ const URGENCY_VARIANTS = {
 };
 
 const STATUS_VARIANTS = {
-  Pending: 'primary',
-  Approved: 'info',
-  Scheduled: 'gold',
+  Submitted: 'primary',
+  Assigned: 'info',
   'In Progress': 'primary',
   Completed: 'success',
-  Cancelled: 'danger'
+  Closed: 'neutral',
+  'On Hold': 'gold',
+  Cancelled: 'danger',
+  // Backward compatibility
+  Pending: 'primary',
+  Approved: 'info',
+  Scheduled: 'gold'
 };
 
 /**

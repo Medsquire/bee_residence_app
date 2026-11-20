@@ -11,6 +11,7 @@ import {
   LogOut,
   Building2,
   ShieldCheck,
+  Sparkles,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -61,6 +62,11 @@ export default function Sidebar({ isOpen, onClose }) {
       to: '/family',
       label: 'Family Members',
       icon: Users,
+    },
+    {
+      to: '/club-access',
+      label: 'Club Access',
+      icon: Sparkles,
     },
     {
       to: '/profile',
