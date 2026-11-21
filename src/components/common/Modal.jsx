@@ -44,7 +44,7 @@ export default function Modal({
       {/* Modal Container */}
       <div className="flex min-h-full items-center justify-center p-3 sm:p-6 text-center">
         <div
-          className={`w-full ${maxWidth} transform overflow-hidden rounded-3xl glass-modal text-left align-middle transition-all my-4 sm:my-8`}
+          className={`w-full ${maxWidth} max-w-[calc(100vw-24px)] min-w-0 transform overflow-hidden rounded-3xl glass-modal text-left align-middle transition-all my-4 sm:my-8`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -68,7 +68,7 @@ export default function Modal({
           )}
 
           {/* Body */}
-          <div className="px-4 sm:px-6 py-3.5 sm:py-4 max-h-[calc(88vh-96px)] overflow-y-auto">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 max-h-[calc(88vh-96px)] overflow-y-auto min-w-0">
             {children}
           </div>
         </div>

@@ -6,7 +6,6 @@ import {
   Clock,
   Calendar,
   UserCheck,
-  Eye,
   Droplets,
   Zap,
   Wind,
@@ -105,13 +104,21 @@ export default function ServiceCard({ ticket, onInspect }) {
             </Badge>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[11px]">
-            <Badge variant="info" size="sm">
-              {ticket.category}
-            </Badge>
-            <span className="text-black/35 dark:text-slate-500">•</span>
-            <span className="font-mono font-medium text-black/65 dark:text-slate-300">
-              {ticket.id}
+          <div className="flex items-center justify-between gap-1.5 flex-wrap mt-1 text-[11px]">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Badge variant="info" size="sm">
+                {ticket.category}
+              </Badge>
+              <span className="text-black/35 dark:text-slate-500">•</span>
+              <span className="font-mono font-medium text-black/65 dark:text-slate-300">
+                {ticket.id}
+              </span>
+            </div>
+
+            {/* Date positioned at TOP */}
+            <span className="inline-flex items-center gap-1 text-[11px] font-normal text-black/55 dark:text-slate-400 shrink-0">
+              <Clock className="w-3 h-3 text-blue-500 dark:text-sky-400 shrink-0" strokeWidth={1.5} />
+              <span>{formatDate(ticket.createdAt, false)}</span>
             </span>
           </div>
         </div>
@@ -146,27 +153,6 @@ export default function ServiceCard({ ticket, onInspect }) {
             <span>{ticket.photos.length}</span>
           </span>
         )}
-      </div>
-
-      {/* Slim frosted footer */}
-      <div className="relative z-10 pt-2 border-t border-white/65 dark:border-slate-700/60 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 text-[11px] font-normal text-black/65 dark:text-slate-300">
-          <Clock className="w-3 h-3 text-blue-500 dark:text-sky-400 shrink-0" strokeWidth={1.5} />
-          <span>{formatDate(ticket.createdAt, false)}</span>
-        </span>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onInspect(ticket);
-          }}
-          title="Inspect Service Request"
-          aria-label="Inspect Service Request"
-          className="h-7 px-3 rounded-xl bg-white/75 dark:bg-slate-800/80 backdrop-blur-md border border-white/90 dark:border-slate-600/70 text-black dark:text-white shadow-xs flex items-center justify-center hover:bg-white dark:hover:bg-slate-700 active:scale-95 transition-all cursor-pointer"
-        >
-          <Eye className="w-3.5 h-3.5" strokeWidth={1.7} />
-        </button>
       </div>
     </div>
   );

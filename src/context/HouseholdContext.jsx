@@ -28,8 +28,26 @@ export function HouseholdProvider({ children }) {
       return {
         ...saved,
         pets: saved.pets && saved.pets.length > 0 ? saved.pets : INITIAL_PETS,
-        amenities: saved.amenities && saved.amenities.length > 0 ? saved.amenities : INITIAL_AMENITIES,
-        amenityBookings: saved.amenityBookings && saved.amenityBookings.length > 0 ? saved.amenityBookings : INITIAL_AMENITY_BOOKINGS
+        amenities: INITIAL_AMENITIES,
+        amenityBookings: saved.amenityBookings && saved.amenityBookings.length > 0 
+          ? saved.amenityBookings.map((b) => {
+              if (b.id === 'BKG-001') {
+                return {
+                  ...b,
+                  amenityName: 'Sun Banquet Hall',
+                  status: b.approvedAt ? 'Confirmed' : 'Pending',
+                  rwaNotes: b.rwaNotes || 'Awaiting slot review by RWA Managing Committee'
+                };
+              }
+              if (b.amenityId === 'AMN-001') return { ...b, amenityName: 'Sun Banquet Hall' };
+              if (b.amenityId === 'AMN-002') return { ...b, amenityName: 'Kaveri Banquet Hall' };
+              if (b.amenityId === 'AMN-003') return { ...b, amenityName: 'Fitness Gym' };
+              if (b.amenityId === 'AMN-004') return { ...b, amenityName: 'Swimming Pool' };
+              if (b.amenityId === 'AMN-005') return { ...b, amenityName: 'Badminton Court' };
+              if (b.amenityId === 'AMN-006') return { ...b, amenityName: 'Party Lawn' };
+              return b;
+            })
+          : INITIAL_AMENITY_BOOKINGS
       };
     }
     return {
@@ -852,7 +870,7 @@ export function HouseholdProvider({ children }) {
   }, []);
 
   // -------------------------------------------------------------
-  // MODULE J: CLUB ACCESS & AMENITY BOOKINGS
+  // MODULE J: CLUB ACCESS & AMENITY BOOKINGS (2-STAGE: PENDING -> CONFIRMED BY RWA)
   // -------------------------------------------------------------
   const bookAmenity = useCallback((bookingData, user) => {
     const bookingId = generateId('BKG');
@@ -871,7 +889,8 @@ export function HouseholdProvider({ children }) {
       purpose: bookingData.purpose,
       guestCount: bookingData.guestCount || 1,
       specialInstructions: bookingData.specialInstructions || '',
-      status: 'Confirmed',
+      status: 'Pending', // Stage 1: Pending RWA committee approval
+      rwaNotes: 'Request submitted to RWA Committee. Awaiting approval.',
       createdAt: now
     };
 
@@ -879,15 +898,15 @@ export function HouseholdProvider({ children }) {
       id: generateId('LOG'),
       actorName: user?.name || 'Resident',
       actorRole: user?.role || 'MEMBER',
-      action: `Reserved ${newBooking.amenityName} on ${newBooking.date} (${newBooking.slot})`,
+      action: `Submitted booking request for ${newBooking.amenityName} on ${newBooking.date} (${newBooking.slot}) - Pending RWA Approval`,
       timestamp: now,
       icon: 'calendar'
     };
 
     const newNotif = {
       id: generateId('NOTIF'),
-      title: 'Facility Booking Confirmed',
-      message: `Reservation confirmed for ${newBooking.amenityName} on ${newBooking.date} (${newBooking.slot}). Ref: ${bookingRef}`,
+      title: 'Facility Booking Submitted (Pending RWA Approval)',
+      message: `Reservation request for ${newBooking.amenityName} on ${newBooking.date} submitted to RWA Committee for approval. Ref: ${bookingRef}`,
       category: 'Club Access',
       timestamp: now,
       isRead: false,
@@ -903,6 +922,56 @@ export function HouseholdProvider({ children }) {
     }));
 
     return { success: true, booking: newBooking };
+  }, []);
+
+  const approveAmenityBooking = useCallback((bookingId, approverName = 'RWA Management Committee') => {
+    let approvedTarget = null;
+    setData((prev) => {
+      const target = (prev.amenityBookings || []).find((b) => b.id === bookingId);
+      if (!target) return prev;
+      approvedTarget = target;
+      const now = new Date().toISOString();
+
+      const updatedBookings = (prev.amenityBookings || []).map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              status: 'Confirmed', // Stage 2: Approved by RWA
+              approvedBy: approverName,
+              approvedAt: now,
+              rwaNotes: `Approved by ${approverName}. Digital QR gate pass active.`
+            }
+          : b
+      );
+
+      const newLog = {
+        id: generateId('LOG'),
+        actorName: approverName,
+        actorRole: 'ADMIN',
+        action: `Approved club reservation for ${target.amenityName} (${target.bookingRef})`,
+        timestamp: now,
+        icon: 'calendar-check'
+      };
+
+      const newNotif = {
+        id: generateId('NOTIF'),
+        title: 'Facility Booking Confirmed!',
+        message: `Your reservation for ${target.amenityName} on ${target.date} has been approved by ${approverName}. Ref: ${target.bookingRef}`,
+        category: 'Club Access',
+        timestamp: now,
+        isRead: false,
+        priority: 'Normal',
+        link: '/club-access'
+      };
+
+      return {
+        ...prev,
+        amenityBookings: updatedBookings,
+        notifications: [newNotif, ...prev.notifications],
+        activityLogs: [newLog, ...prev.activityLogs]
+      };
+    });
+    return { success: true, booking: approvedTarget };
   }, []);
 
   const cancelAmenityBooking = useCallback((bookingId, user) => {
@@ -974,6 +1043,7 @@ export function HouseholdProvider({ children }) {
         updatePet,
         deletePet,
         bookAmenity,
+        approveAmenityBooking,
         cancelAmenityBooking,
         markNotificationRead,
         markAllNotificationsRead,

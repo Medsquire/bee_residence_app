@@ -6,7 +6,14 @@ import { useToast } from '../../context/ToastContext';
 
 export default function SimulationBar() {
   const [isExpanded, setIsExpanded] = useState(false);
-  const { simulateIncomingVisitor, advanceServiceStatus, serviceRequests, resetAllData } = useHousehold();
+  const {
+    simulateIncomingVisitor,
+    advanceServiceStatus,
+    serviceRequests,
+    amenityBookings = [],
+    approveAmenityBooking,
+    resetAllData
+  } = useHousehold();
   const { currentUser, isHead, switchUser, availableUsers } = useAuth();
   const { addToast } = useToast();
 
@@ -33,6 +40,24 @@ export default function SimulationBar() {
     addToast({
       title: 'Service Status Advanced',
       message: `Ticket ${active.id} updated by Facility Administration.`,
+      type: 'success'
+    });
+  };
+
+  const handleApproveClubBooking = () => {
+    const pending = (amenityBookings || []).find((b) => b.status === 'Pending');
+    if (!pending) {
+      addToast({
+        title: 'No Pending Bookings',
+        message: 'All club facility reservations are currently Confirmed.',
+        type: 'warning'
+      });
+      return;
+    }
+    approveAmenityBooking(pending.id, 'RWA Committee');
+    addToast({
+      title: 'RWA Approval Simulated',
+      message: `Reservation ${pending.bookingRef} for ${pending.amenityName} is now Confirmed!`,
       type: 'success'
     });
   };
@@ -108,6 +133,14 @@ export default function SimulationBar() {
               >
                 <Wrench className="w-3.5 h-3.5 text-blue-600" />
                 <span>Advance Active Service Status</span>
+              </button>
+
+              <button
+                onClick={handleApproveClubBooking}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 font-semibold transition-colors"
+              >
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Simulate RWA Club Approval</span>
               </button>
 
               <button

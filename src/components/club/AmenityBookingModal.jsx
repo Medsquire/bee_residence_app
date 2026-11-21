@@ -9,7 +9,8 @@ import {
   Users,
   MapPin,
   Sparkles,
-  Info
+  Info,
+  ChevronDown
 } from 'lucide-react';
 
 export default function AmenityBookingModal({
@@ -86,15 +87,15 @@ export default function AmenityBookingModal({
 
     if (res?.success) {
       addToast({
-        title: 'Booking Confirmed!',
-        message: `Your reservation for ${currentAmenity.name} on ${date} (${slot}) is confirmed.`,
+        title: 'Booking Request Submitted!',
+        message: `Your reservation request for ${currentAmenity.name} on ${date} (${slot}) is submitted for RWA Committee approval.`,
         type: 'success'
       });
       onClose();
     } else {
       addToast({
         title: 'Booking Failed',
-        message: res?.error || 'Unable to confirm reservation.',
+        message: res?.error || 'Unable to submit reservation request.',
         type: 'error'
       });
     }
@@ -104,27 +105,30 @@ export default function AmenityBookingModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Reserve Clubhouse Facility"
-      subtitle="Book community function halls, lawns, and sports courts for your household."
+      title="Reserve Facility"
+      subtitle="RWA Approval Required"
       maxWidth="max-w-xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
         {/* Amenity Selector */}
-        <div>
-          <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
+        <div className="min-w-0">
+          <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
             Facility / Amenity *
           </label>
-          <select
-            value={amenityId}
-            onChange={(e) => handleAmenityChange(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl text-sm font-medium text-black dark:text-white glass-input transition-all cursor-pointer"
-          >
-            {amenitiesList.map((a) => (
-              <option key={a.id} value={a.id} className="bg-white dark:bg-slate-900 text-black dark:text-white">
-                {a.name} ({a.category})
-              </option>
-            ))}
-          </select>
+          <div className="relative w-full min-w-0">
+            <select
+              value={amenityId}
+              onChange={(e) => handleAmenityChange(e.target.value)}
+              className="w-full min-w-0 max-w-full h-11 pl-3.5 pr-9 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input transition-all cursor-pointer truncate appearance-none"
+            >
+              {amenitiesList.map((a) => (
+                <option key={a.id} value={a.id} className="bg-white dark:bg-slate-900 text-black dark:text-white">
+                  {a.name} ({a.category})
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-4 h-4 text-black/60 dark:text-white/60 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+          </div>
           {errors.amenity && (
             <p className="text-[11px] text-rose-500 mt-1">{errors.amenity}</p>
           )}
@@ -132,19 +136,19 @@ export default function AmenityBookingModal({
 
         {/* Selected Amenity Info Card */}
         {currentAmenity && (
-          <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700/80 flex items-start justify-between gap-3 text-xs">
-            <div>
-              <div className="flex items-center gap-1.5 text-blue-700 dark:text-sky-300 font-semibold mb-0.5">
-                <MapPin className="w-3.5 h-3.5" />
-                <span>{currentAmenity.location}</span>
+          <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700/80 flex items-start justify-between gap-3 text-xs min-w-0">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-blue-700 dark:text-sky-300 font-semibold mb-0.5 truncate">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{currentAmenity.location}</span>
               </div>
-              <p className="text-black/70 dark:text-slate-300 text-[11px]">
+              <p className="text-black/70 dark:text-slate-300 text-[11px] break-words">
                 Capacity: {currentAmenity.capacity} · Timings: {currentAmenity.timings}
               </p>
             </div>
             <div className="text-right shrink-0">
               <span className="text-[10px] text-black/55 dark:text-slate-400 block">Tariff</span>
-              <span className="font-semibold text-blue-700 dark:text-sky-300">
+              <span className="font-semibold text-blue-700 dark:text-sky-300 text-[11px] sm:text-xs">
                 {currentAmenity.rate}
               </span>
             </div>
@@ -152,16 +156,16 @@ export default function AmenityBookingModal({
         )}
 
         {/* Date & Slot */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+          <div className="min-w-0">
+            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
               Reservation Date *
             </label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className={`w-full h-11 px-3.5 rounded-xl text-sm font-medium text-black dark:text-white glass-input transition-all ${
+              className={`w-full min-w-0 max-w-full h-11 px-3.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input transition-all ${
                 errors.date ? 'border-rose-400 bg-rose-50/20' : ''
               }`}
             />
@@ -170,21 +174,24 @@ export default function AmenityBookingModal({
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
+          <div className="min-w-0">
+            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
               Time Slot *
             </label>
-            <select
-              value={slot}
-              onChange={(e) => setSlot(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl text-sm font-medium text-black dark:text-white glass-input transition-all cursor-pointer"
-            >
-              {currentAmenity?.slots?.map((s) => (
-                <option key={s} value={s} className="bg-white dark:bg-slate-900 text-black dark:text-white">
-                  {s}
-                </option>
-              )) || <option value="">No slots configured</option>}
-            </select>
+            <div className="relative w-full min-w-0">
+              <select
+                value={slot}
+                onChange={(e) => setSlot(e.target.value)}
+                className="w-full min-w-0 max-w-full h-11 pl-3.5 pr-9 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input transition-all cursor-pointer truncate appearance-none"
+              >
+                {currentAmenity?.slots?.map((s) => (
+                  <option key={s} value={s} className="bg-white dark:bg-slate-900 text-black dark:text-white">
+                    {s}
+                  </option>
+                )) || <option value="">No slots configured</option>}
+              </select>
+              <ChevronDown className="w-4 h-4 text-black/60 dark:text-white/60 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
             {errors.slot && (
               <p className="text-[11px] text-rose-500 mt-1">{errors.slot}</p>
             )}
@@ -192,9 +199,9 @@ export default function AmenityBookingModal({
         </div>
 
         {/* Purpose & Guest Count */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
+          <div className="sm:col-span-2 min-w-0">
+            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
               Event / Purpose *
             </label>
             <input
@@ -202,7 +209,7 @@ export default function AmenityBookingModal({
               placeholder="e.g. Birthday Party, Badminton Match, Anniversary"
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
-              className={`w-full h-11 px-3.5 rounded-xl text-sm font-medium text-black dark:text-white glass-input transition-all ${
+              className={`w-full min-w-0 max-w-full h-11 px-3.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input transition-all ${
                 errors.purpose ? 'border-rose-400 bg-rose-50/20' : ''
               }`}
             />
@@ -211,8 +218,8 @@ export default function AmenityBookingModal({
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
+          <div className="min-w-0">
+            <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
               Expected Attendees
             </label>
             <input
@@ -221,14 +228,14 @@ export default function AmenityBookingModal({
               max={200}
               value={guestCount}
               onChange={(e) => setGuestCount(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl text-sm font-medium text-black dark:text-white glass-input transition-all"
+              className="w-full min-w-0 max-w-full h-11 px-3.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input transition-all"
             />
           </div>
         </div>
 
         {/* Special Instructions / Setup */}
-        <div>
-          <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
+        <div className="min-w-0">
+          <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
             Special Requests / Setup Details
           </label>
           <textarea
@@ -236,16 +243,22 @@ export default function AmenityBookingModal({
             placeholder="e.g. Stage lighting required, need 4 extra banquet tables, outside caterer arriving at 4 PM..."
             value={specialInstructions}
             onChange={(e) => setSpecialInstructions(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input resize-none focus:outline-hidden"
+            className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input resize-none focus:outline-hidden"
           />
         </div>
 
-        {/* Notice box */}
-        <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
-          <Info className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            Bookings are subject to society clubhouse guidelines. A confirmation SMS with QR digital entry gate pass will be dispatched to your phone.
-          </span>
+        {/* Notice box with 2-stage explanation */}
+        <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700/80 flex items-start gap-2.5 text-xs text-blue-950 dark:text-sky-200 min-w-0">
+          <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-sky-400" />
+          <div className="space-y-0.5 min-w-0">
+            <span className="font-semibold block text-blue-900 dark:text-sky-300">
+              Two-Stage Approval Policy:
+            </span>
+            <span className="text-black/75 dark:text-slate-300 block text-[11px] leading-relaxed">
+              1. <strong>Pending:</strong> Your booking is logged and queued for RWA review.<br />
+              2. <strong>Confirmed:</strong> Once approved by the RWA committee, the status updates to Confirmed and your digital gate QR pass becomes active.
+            </span>
+          </div>
         </div>
 
         {/* Footer actions */}
@@ -259,9 +272,9 @@ export default function AmenityBookingModal({
           </button>
           <button
             type="submit"
-            className="h-10 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 transition-all cursor-pointer"
+            className="h-10 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 transition-all cursor-pointer flex items-center gap-1.5"
           >
-            Confirm Reservation
+            <span>Submit Request</span>
           </button>
         </div>
       </form>

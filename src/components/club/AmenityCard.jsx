@@ -47,11 +47,12 @@ export default function AmenityCard({ amenity, onBook }) {
             <h3 className="text-base sm:text-lg font-bold text-white leading-tight drop-shadow-sm">
               {amenity.name}
             </h3>
-            <div className="flex items-center gap-3 text-[11px] text-white/90 font-medium mt-1">
+            <div className="flex items-center gap-2 text-[11px] text-white/95 font-medium mt-0.5">
               <span className="flex items-center gap-1">
                 <MapPin className="w-3 h-3 text-sky-400" />
                 {amenity.location}
               </span>
+              <span>•</span>
               <span className="flex items-center gap-1">
                 <Users className="w-3 h-3 text-sky-400" />
                 {amenity.capacity}
@@ -61,49 +62,42 @@ export default function AmenityCard({ amenity, onBook }) {
         </div>
 
         {/* Card Body */}
-        <div className="p-3.5 sm:p-4 flex flex-col justify-between flex-1 gap-3">
+        <div className="p-3.5 sm:p-4 flex flex-col justify-between flex-1 gap-2.5">
           <div className="space-y-2">
-            <p className="text-xs text-black/75 dark:text-slate-300 leading-relaxed line-clamp-2">
+            <p className="text-xs text-black/75 dark:text-slate-300 font-normal leading-normal">
               {amenity.description}
             </p>
 
-            {/* Timings & Rate */}
+            {/* Timings & Rate (Single-Word Headers & Clean Data) */}
             <div className="grid grid-cols-2 gap-2 text-[11px] bg-white/50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-white/70 dark:border-slate-800">
               <div>
-                <span className="text-black/55 dark:text-slate-400 flex items-center gap-1 mb-0.5">
+                <span className="text-black/55 dark:text-slate-400 flex items-center gap-1 mb-0.5 text-[10px]">
                   <Clock className="w-3 h-3 text-blue-600 dark:text-sky-400" /> Timings
                 </span>
-                <span className="font-semibold text-black dark:text-white">
+                <span className="font-semibold text-black dark:text-white truncate block">
                   {amenity.timings}
                 </span>
               </div>
               <div>
-                <span className="text-black/55 dark:text-slate-400 flex items-center gap-1 mb-0.5">
-                  <Sparkles className="w-3 h-3 text-amber-500" /> Tariff / Access
+                <span className="text-black/55 dark:text-slate-400 flex items-center gap-1 mb-0.5 text-[10px]">
+                  <Sparkles className="w-3 h-3 text-amber-500" /> Tariff
                 </span>
-                <span className="font-semibold text-blue-700 dark:text-sky-300">
+                <span className="font-semibold text-blue-700 dark:text-sky-300 truncate block">
                   {amenity.rate}
                 </span>
               </div>
             </div>
-
-            {amenity.rules && (
-              <p className="text-[10px] text-black/60 dark:text-slate-400 flex items-start gap-1">
-                <ShieldAlert className="w-3 h-3 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                <span>{amenity.rules}</span>
-              </p>
-            )}
           </div>
 
-          {/* Action button */}
+          {/* Action button (Single Word: Reserve) */}
           <div className="pt-2 border-t border-blue-100/70 dark:border-slate-700/70">
             <button
               type="button"
               onClick={() => onBook(amenity)}
-              className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full h-9.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <CalendarDays className="w-4 h-4" />
-              <span>Reserve & Book</span>
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Reserve</span>
             </button>
           </div>
         </div>

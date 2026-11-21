@@ -128,7 +128,7 @@ export default function VisitorDetailsModal({ visitor, isOpen, onClose, onAction
                 aria-label="Reject Entry"
                 className="h-11 rounded-xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-md border border-rose-200/80 dark:border-rose-700/60 text-rose-600 dark:text-rose-300 shadow-[0_6px_16px_-4px_rgba(244,63,94,0.16),inset_0_1px_0_rgba(255,255,255,0.95)] hover:bg-rose-50/90 dark:hover:bg-rose-950/60 hover:border-rose-300 inline-flex items-center justify-center active:scale-[0.98] transition-all"
               >
-                <X className="w-5 h-5" strokeWidth={1.9} />
+                <X className="w-5.5 h-5.5 sm:w-6 sm:h-6" strokeWidth={2.4} />
               </button>
 
               <button
@@ -138,7 +138,7 @@ export default function VisitorDetailsModal({ visitor, isOpen, onClose, onAction
                 aria-label="Approve Entry"
                 className="h-11 rounded-xl bg-gradient-to-br from-blue-600/85 via-blue-500/80 to-sky-500/85 dark:from-blue-600/85 dark:to-sky-500/80 backdrop-blur-md border border-white/75 dark:border-sky-300/45 text-white shadow-[0_8px_20px_-4px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.65)] hover:from-blue-600 hover:to-sky-500 inline-flex items-center justify-center active:scale-[0.98] transition-all"
               >
-                <Check className="w-5 h-5" strokeWidth={2.2} />
+                <Check className="w-5.5 h-5.5 sm:w-6 sm:h-6" strokeWidth={2.6} />
               </button>
             </div>
           </div>

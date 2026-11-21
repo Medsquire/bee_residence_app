@@ -136,10 +136,10 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
         </div>
       </div>
 
-      {/* Frosted Glass 2-Button Action Bar (Left: Reject, Right: Approve) */}
+      {/* Frosted Glass 2-Button Action Bar (Left: Reject, Right: Approve - Large Hand-Press Sizes) */}
       {isPending ? (
         <div className="px-3 sm:px-3.5 pb-3 pt-0.5 mt-auto">
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/45 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70 shadow-xs">
+          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-white/45 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70 shadow-xs">
             <button
               type="button"
               onClick={(e) => {
@@ -148,10 +148,9 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
               }}
               title="Reject Entry"
               aria-label="Reject Entry"
-              className="h-8.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center justify-center gap-1.5 text-xs font-medium active:scale-[0.97] transition-all cursor-pointer"
+              className="h-10 sm:h-11 rounded-xl bg-rose-50/80 dark:bg-rose-950/50 backdrop-blur-md border border-rose-200/80 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center justify-center active:scale-[0.96] transition-all cursor-pointer"
             >
-              <X className="w-4 h-4" strokeWidth={2} />
-              <span>Reject</span>
+              <X className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={2.4} />
             </button>
 
             <button
@@ -162,10 +161,9 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
               }}
               title="Approve Entry"
               aria-label="Approve Entry"
-              className="h-8.5 rounded-xl bg-gradient-to-r from-blue-600/90 to-sky-500/90 border border-blue-400/40 text-white shadow-xs shadow-blue-500/20 hover:from-blue-600 hover:to-sky-500 inline-flex items-center justify-center gap-1.5 text-xs font-medium active:scale-[0.97] transition-all cursor-pointer"
+              className="h-10 sm:h-11 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 backdrop-blur-md border border-blue-400/40 text-white shadow-xs shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 inline-flex items-center justify-center active:scale-[0.96] transition-all cursor-pointer"
             >
-              <Check className="w-4 h-4" strokeWidth={2.2} />
-              <span>Approve</span>
+              <Check className="w-5.5 h-5.5 sm:w-6 sm:h-6" strokeWidth={2.6} />
             </button>
           </div>
         </div>

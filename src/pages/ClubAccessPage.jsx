@@ -21,22 +21,43 @@ import {
   FileText,
   CalendarCheck,
   ShieldCheck,
-  MapPin
+  MapPin,
+  Info
 } from 'lucide-react';
 
 export default function ClubAccessPage() {
   const { currentUser } = useAuth();
-  const { amenities = [], amenityBookings = [], cancelAmenityBooking } = useHousehold();
+  const { amenities = [], amenityBookings = [], approveAmenityBooking, cancelAmenityBooking } = useHousehold();
   const { addToast } = useToast();
 
   const [activeTab, setActiveTab] = useState('amenities'); // 'amenities' | 'my-bookings' | 'rules'
+  const [bookingFilter, setBookingFilter] = useState('all'); // 'all' | 'pending' | 'confirmed'
   const [selectedAmenity, setSelectedAmenity] = useState(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [bookingToCancel, setBookingToCancel] = useState(null);
 
+  const pendingBookings = amenityBookings.filter((b) => b.status === 'Pending');
+  const confirmedBookings = amenityBookings.filter((b) => b.status === 'Confirmed');
+  const filteredBookings = bookingFilter === 'pending'
+    ? pendingBookings
+    : bookingFilter === 'confirmed'
+    ? confirmedBookings
+    : amenityBookings;
+
   const handleOpenBooking = (amenity = null) => {
     setSelectedAmenity(amenity);
     setIsBookingModalOpen(true);
+  };
+
+  const handleApproveBooking = (bkg) => {
+    const res = approveAmenityBooking(bkg.id, 'RWA Committee');
+    if (res?.success) {
+      addToast({
+        title: 'Booking Confirmed!',
+        message: `RWA Committee has approved the reservation for ${bkg.amenityName} (${bkg.bookingRef}).`,
+        type: 'success'
+      });
+    }
   };
 
   const handleConfirmCancelBooking = () => {
@@ -56,16 +77,30 @@ export default function ClubAccessPage() {
     <div className="space-y-4 sm:space-y-5">
       {/* Header */}
       <PageHeader
-        title="Club Access & Hall Bookings"
+        title="Club Facilities"
         badge={
-          <Badge variant="primary" size="md">
-            {amenityBookings.length} Active Reservations
-          </Badge>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge variant="primary" size="md">
+              {amenityBookings.length} Total
+            </Badge>
+            {pendingBookings.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 shadow-xs">
+                <Clock className="w-3 h-3 text-amber-500 animate-pulse" />
+                {pendingBookings.length} Pending
+              </span>
+            )}
+            {confirmedBookings.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60 shadow-xs">
+                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                {confirmedBookings.length} Confirmed
+              </span>
+            )}
+          </div>
         }
         inlineAction={
           <AddIconButton
             onClick={() => handleOpenBooking(null)}
-            label="Book Facility"
+            label="Book"
           />
         }
       />
@@ -81,7 +116,7 @@ export default function ClubAccessPage() {
           }`}
         >
           <Building className="w-4 h-4" />
-          <span>Clubhouse Facilities ({amenities.length})</span>
+          <span>Facilities ({amenities.length})</span>
         </button>
 
         <button
@@ -93,7 +128,7 @@ export default function ClubAccessPage() {
           }`}
         >
           <CalendarCheck className="w-4 h-4" />
-          <span>My Reservations ({amenityBookings.length})</span>
+          <span>Reservations ({amenityBookings.length})</span>
         </button>
 
         <button
@@ -105,7 +140,7 @@ export default function ClubAccessPage() {
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>Club Guidelines</span>
+          <span>Guidelines</span>
         </button>
       </div>
 
@@ -124,18 +159,73 @@ export default function ClubAccessPage() {
 
       {/* Tab: My Bookings */}
       {activeTab === 'my-bookings' && (
-        <div>
-          {amenityBookings.length === 0 ? (
+        <div className="space-y-3.5">
+          {/* Sub-filter controls */}
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white/60 dark:bg-slate-800/60 border border-blue-100/70 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setBookingFilter('all')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  bookingFilter === 'all'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
+                }`}
+              >
+                All ({amenityBookings.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBookingFilter('pending')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  bookingFilter === 'pending'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-amber-600'
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                Pending RWA ({pendingBookings.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBookingFilter('confirmed')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  bookingFilter === 'confirmed'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600'
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                Confirmed ({confirmedBookings.length})
+              </button>
+            </div>
+
+            <p className="text-xs text-black/60 dark:text-slate-400">
+              Showing <strong>{filteredBookings.length}</strong> reservation{filteredBookings.length === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          {filteredBookings.length === 0 ? (
             <EmptyState
-              title="No Facility Reservations"
-              description="You have no upcoming function hall or sports court bookings. Reserve an amenity above!"
+              title={
+                bookingFilter === 'pending'
+                  ? 'No Pending Reservations'
+                  : bookingFilter === 'confirmed'
+                  ? 'No Confirmed Reservations'
+                  : 'No Facility Reservations'
+              }
+              description={
+                bookingFilter === 'pending'
+                  ? 'All your facility reservations have been reviewed and approved by RWA.'
+                  : 'You have no facility bookings under this filter. Reserve an amenity above!'
+              }
               icon={CalendarDays}
               actionLabel="Book a Facility"
               onAction={() => handleOpenBooking(null)}
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
-              {amenityBookings.map((bkg) => (
+              {filteredBookings.map((bkg) => (
                 <div
                   key={bkg.id}
                   className="glass-stat-white rounded-2xl p-4 flex flex-col justify-between transition-all group"
@@ -150,13 +240,99 @@ export default function ClubAccessPage() {
                           {bkg.amenityName}
                         </h4>
                       </div>
-                      <Badge
-                        variant={bkg.status === 'Confirmed' ? 'success' : 'neutral'}
-                        size="sm"
-                      >
-                        {bkg.status}
-                      </Badge>
+                      {bkg.status === 'Confirmed' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/70 shadow-xs shrink-0">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                          Confirmed
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700/70 shadow-xs shrink-0">
+                          <Clock className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
+                          Pending RWA Approval
+                        </span>
+                      )}
                     </div>
+
+                    {/* Two-Stage Workflow Stepper */}
+                    <div className="my-2.5 p-2.5 rounded-xl bg-blue-50/50 dark:bg-slate-900/40 border border-blue-100/70 dark:border-slate-800">
+                      <div className="flex items-center justify-between text-[11px] font-medium mb-1.5">
+                        <span className="text-black/60 dark:text-slate-400">Approval Workflow:</span>
+                        <span className={bkg.status === 'Confirmed' ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
+                          {bkg.status === 'Confirmed' ? '✓ Stage 2 of 2: Confirmed by RWA' : '⏳ Stage 1 of 2: Pending Approval'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {/* Stage 1 */}
+                        <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60">
+                          <div className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <CheckCircle2 className="w-3 h-3" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold text-emerald-900 dark:text-emerald-200 truncate">1. Submitted</p>
+                            <p className="text-[9px] text-emerald-700 dark:text-emerald-400 truncate">Request logged</p>
+                          </div>
+                        </div>
+
+                        {/* Stage 2 */}
+                        <div className={`flex items-center gap-1.5 p-1.5 rounded-lg border ${
+                          bkg.status === 'Confirmed'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900/60'
+                            : 'bg-amber-50/80 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800/60'
+                        }`}>
+                          <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                            bkg.status === 'Confirmed'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-amber-500 text-white'
+                          }`}>
+                            {bkg.status === 'Confirmed' ? (
+                              <CheckCircle2 className="w-3 h-3" />
+                            ) : (
+                              <Clock className="w-2.5 h-2.5" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className={`text-[10px] font-bold truncate ${
+                              bkg.status === 'Confirmed'
+                                ? 'text-emerald-900 dark:text-emerald-200'
+                                : 'text-amber-900 dark:text-amber-200'
+                            }`}>
+                              2. RWA Approval
+                            </p>
+                            <p className={`text-[9px] truncate ${
+                              bkg.status === 'Confirmed'
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-amber-700 dark:text-amber-400'
+                            }`}>
+                              {bkg.status === 'Confirmed' ? 'Approved & Pass Active' : 'Awaiting RWA Review'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stage notification callout & simulated action */}
+                    {bkg.status === 'Pending' ? (
+                      <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-center justify-between gap-2 mb-3 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0 text-amber-900 dark:text-amber-200">
+                          <Info className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                          <span className="text-[11px] truncate">{bkg.rwaNotes || 'Awaiting review by RWA Managing Committee'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApproveBooking(bkg)}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all shrink-0 cursor-pointer flex items-center gap-1"
+                          title="Simulate RWA Committee Approval"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          Approve as RWA
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 flex items-center gap-1.5 mb-3 text-[11px] text-emerald-900 dark:text-emerald-200 font-medium">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <span>Approved by {bkg.approvedBy || 'RWA Committee'}. Access QR pass is activated for security gate verification.</span>
+                      </div>
+                    )}
 
                     <p className="text-xs text-black/75 dark:text-slate-300 font-medium mb-3">
                       Purpose: <span className="text-black dark:text-white">{bkg.purpose}</span>
