@@ -240,7 +240,7 @@ export default function AmenityBookingModal({
           </label>
           <textarea
             rows={2}
-            placeholder="e.g. Stage lighting required, need 4 extra banquet tables, outside caterer arriving at 4 PM..."
+            placeholder="Any Requirement"
             value={specialInstructions}
             onChange={(e) => setSpecialInstructions(e.target.value)}
             className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input resize-none focus:outline-hidden"
@@ -248,18 +248,7 @@ export default function AmenityBookingModal({
         </div>
 
         {/* Notice box with 2-stage explanation */}
-        <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700/80 flex items-start gap-2.5 text-xs text-blue-950 dark:text-sky-200 min-w-0">
-          <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-sky-400" />
-          <div className="space-y-0.5 min-w-0">
-            <span className="font-semibold block text-blue-900 dark:text-sky-300">
-              Two-Stage Approval Policy:
-            </span>
-            <span className="text-black/75 dark:text-slate-300 block text-[11px] leading-relaxed">
-              1. <strong>Pending:</strong> Your booking is logged and queued for RWA review.<br />
-              2. <strong>Confirmed:</strong> Once approved by the RWA committee, the status updates to Confirmed and your digital gate QR pass becomes active.
-            </span>
-          </div>
-        </div>
+    
 
         {/* Footer actions */}
         <div className="pt-3 border-t border-blue-100/70 dark:border-slate-700/70 flex items-center justify-end gap-2.5">
