@@ -105,6 +105,55 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const loginWithOtp = useCallback(async (phone, otpCode) => {
+    if (String(otpCode || '').trim() !== '123456') {
+      return { success: false, error: 'Invalid OTP. Please enter default OTP 123456.' };
+    }
+
+    const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length !== 10) {
+      return { success: false, error: 'Please enter a valid 10-digit mobile number.' };
+    }
+
+    try {
+      const residents = await residentApi.getResidents().catch(() => []);
+      const matched = (Array.isArray(residents) ? residents : []).find((r) => {
+        const rp = String(r.phone || '').replace(/\D/g, '').slice(-10);
+        return rp && rp === cleanPhone;
+      });
+
+      // Establish live REST API session for service requests & gate passes
+      let apiUser = null;
+      try {
+        const data = await residentApi.login('resident@beeproperty.com', 'password123');
+        apiUser = data?.user || null;
+      } catch {
+        // continue with SQL resident profile if REST login unavailable
+      }
+
+      const normalized = normalizeUser({
+        ...(apiUser || {}),
+        id: matched?.id || apiUser?.userId || `RES-${cleanPhone}`,
+        userId: apiUser?.userId || matched?.id || `RES-${cleanPhone}`,
+        name: matched?.fullName || apiUser?.name || `Resident (${cleanPhone})`,
+        email: matched?.email || apiUser?.email || '',
+        phone: matched?.phone || `+91 ${cleanPhone}`,
+        flatNumber: matched?.flatNumber || apiUser?.flatNumber || '',
+        propertyId: matched?.propertyId || apiUser?.propertyId || '1',
+        propertyName: matched?.propertyName || apiUser?.apartmentName || 'Bee Property',
+        role: 'RESIDENT',
+        isHead: true
+      });
+      setCurrentUser(normalized);
+      return { success: true, user: normalized };
+    } catch (err) {
+      return {
+        success: false,
+        error: err?.message || 'Unable to verify OTP. Please try again.'
+      };
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     await residentApi.logout();
     setCurrentUser(null);
@@ -124,6 +173,7 @@ export function AuthProvider({ children }) {
         loading,
         isHead,
         login,
+        loginWithOtp,
         logout,
         updateProfile
       }}

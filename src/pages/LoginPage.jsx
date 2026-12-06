@@ -131,7 +131,7 @@ export default function LoginPage() {
     applyPastedDigits(pasted, index);
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -142,15 +142,18 @@ export default function LoginPage() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      const res = loginWithOtp(phone, otpCode);
-      setLoading(false);
-      if (res.success) {
+    try {
+      const res = await loginWithOtp(phone, otpCode);
+      if (res?.success) {
         navigate('/dashboard');
       } else {
-        setError(res.error);
+        setError(res?.error || 'Invalid OTP. Please enter default OTP 123456.');
       }
-    }, 250);
+    } catch (err) {
+      setError(err?.message || 'Unable to sign in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
