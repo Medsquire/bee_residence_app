@@ -107,6 +107,8 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
   const today = new Date().toISOString().split('T')[0];
 
   const [formData, setFormData] = useState({
+    complaintScope: 'INDIVIDUAL_UNIT',
+    placeName: '',
     category: 'Plumbing',
     title: '',
     description: '',
@@ -198,7 +200,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
@@ -209,20 +211,21 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     setSubmitting(true);
 
     try {
-      // Synthesize clean title from description or category
+      const isCommon = formData.complaintScope === 'Common Area';
       const derivedTitle = formData.description.trim()
         ? formData.description.trim().split(/[.\n]/)[0].slice(0, 50)
         : `${formData.category} Service Request`;
 
       const ticketPayload = {
         ...formData,
+        requiresApproval: isCommon,
         title: derivedTitle,
         photos
       };
 
-      const ticketId = addServiceRequest(ticketPayload, currentUser);
+      const res = await addServiceRequest(ticketPayload, currentUser);
+      const ticketId = res?.ticket?.publicId || res?.ticket?.id || res?.ticket?.serviceRequestId || '';
 
-      // Trigger celebration confetti
       try {
         confetti({
           particleCount: 50,
@@ -234,13 +237,16 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
       }
 
       addToast({
-        title: 'Service Request Created!',
-        message: `Ticket ${ticketId} has been submitted to estate desk.`,
+        title: isCommon ? 'Sent to RWA for Approval' : 'Service Request Created!',
+        message: isCommon
+          ? `Common Area ticket ${ticketId} was sent to RWA. You will receive a Thank You notification once completed.`
+          : `Ticket ${ticketId} has been submitted to estate desk.`,
         type: 'success'
       });
 
-      // Reset form & close
       setFormData({
+        complaintScope: 'INDIVIDUAL_UNIT',
+        placeName: '',
         category: 'Plumbing',
         title: '',
         description: '',
@@ -272,6 +278,50 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
         maxWidth="max-w-2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-3">
+          {/* Request Scope: Individual Unit vs Common Area */}
+          <div>
+            <label className="block text-xs font-medium text-black dark:text-white mb-1">
+              Request Area <span className="text-rose-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { value: 'INDIVIDUAL_UNIT', label: 'My Apartment / Unit' },
+                { value: 'Common Area', label: 'Common Area (RWA Approval)' }
+              ].map((opt) => {
+                const active = formData.complaintScope === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, complaintScope: opt.value }))}
+                    className={`px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'glass-input text-black/80 dark:text-white/80 border-blue-200/70 dark:border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {formData.complaintScope === 'Common Area' && (
+              <div className="mt-2 space-y-1.5">
+                <input
+                  type="text"
+                  name="placeName"
+                  value={formData.placeName}
+                  onChange={handleChange}
+                  placeholder="Common area location (e.g. Main Lobby, Lift #2, Clubhouse, Parking)"
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                />
+                <p className="text-[11px] text-blue-700 dark:text-sky-300">
+                  Common Area requests go to RWA for approval first. You will receive a Thank You notification once the work is closed.
+                </p>
+              </div>
+            )}
+          </div>
+
           {/* Category & Urgency */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

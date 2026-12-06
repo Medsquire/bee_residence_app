@@ -38,10 +38,11 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
 
   if (!ticket) return null;
 
+  const isCommonArea = ticket.complaintScope === 'Common Area';
   const isCancelled = ticket.status === 'Cancelled';
-  const isOnHold = ticket.status === 'On Hold';
+  const isOnHold = !isCommonArea && ticket.status === 'On Hold';
 
-  let normalizedStatus = ticket.status;
+  let normalizedStatus = isCommonArea && ticket.status !== 'Closed' ? 'Submitted' : ticket.status;
   if (normalizedStatus === 'Pending') normalizedStatus = 'Submitted';
   if (normalizedStatus === 'Scheduled' || normalizedStatus === 'Approved') normalizedStatus = 'Assigned';
 
@@ -177,7 +178,7 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
               <p className="text-[11px] font-medium text-black/70 dark:text-slate-300 uppercase tracking-wider">
                 Service Request Lifecycle 
               </p>
-              {!isCancelled && !['Closed', 'Completed'].includes(ticket.status) && (
+              {!isCommonArea && !isCancelled && !['Closed', 'Completed'].includes(ticket.status) && (
                 <button
                   type="button"
                   onClick={handleAdvance}
@@ -190,7 +191,19 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
               )}
             </div>
 
-            {isCancelled ? (
+            {isCommonArea ? (
+              ticket.status === 'Closed' ? (
+                <div className="p-3 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/70 flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-200 font-medium">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                  <span>{ticket.thankYouMessage || 'Thank you! Your common area request has been completed and closed.'}</span>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-blue-50/90 dark:bg-sky-950/60 border border-blue-200 dark:border-sky-700/70 flex items-center gap-2 text-xs text-blue-800 dark:text-sky-200 font-medium">
+                  <Clock className="w-4 h-4 shrink-0 text-blue-600" />
+                  <span>Common Area request is being coordinated by RWA and the estate agency. You will receive a Thank You notification once closed.</span>
+                </div>
+              )
+            ) : isCancelled ? (
               <div className="p-3 rounded-xl bg-rose-50/90 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-700/70 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-200 font-medium">
                 <XCircle className="w-4 h-4 shrink-0" />
                 <span>This request was cancelled. No technician will be dispatched.</span>

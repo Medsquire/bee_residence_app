@@ -109,6 +109,11 @@ export default function ServiceCard({ ticket, onInspect }) {
               <Badge variant="info" size="sm">
                 {ticket.category}
               </Badge>
+              {ticket.complaintScope === 'Common Area' && (
+                <Badge variant="primary" size="sm">
+                  Common Area
+                </Badge>
+              )}
               <span className="text-black/35 dark:text-slate-500">•</span>
               <span className="font-mono font-medium text-black/65 dark:text-slate-300">
                 {ticket.id}
@@ -140,7 +145,7 @@ export default function ServiceCard({ ticket, onInspect }) {
           </span>
         )}
 
-        {ticket.technician && (
+        {ticket.technician && (ticket.complaintScope !== 'Common Area' || ticket.status === 'Closed') && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs truncate max-w-full">
             <UserCheck className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
             <span className="truncate">{ticket.technician.name}</span>

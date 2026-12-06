@@ -86,14 +86,69 @@ export function HouseholdProvider({ children }) {
 
       if (srRes.status === 'fulfilled' && srRes.value) {
         const payload = srRes.value;
-        const items = Array.isArray(payload?.data?.items)
+        const rawItems = Array.isArray(payload?.data?.items)
           ? payload.data.items
           : Array.isArray(payload?.data)
             ? payload.data
             : Array.isArray(payload)
               ? payload
               : [];
-        setServiceRequests(items);
+        const statusMap = {
+          PENDING: 'Submitted',
+          PENDING_APPROVAL: 'Submitted',
+          APPROVED: 'Assigned',
+          ASSIGNED: 'Assigned',
+          IN_PROGRESS: 'In Progress',
+          ON_HOLD: 'On Hold',
+          RESOLVED: 'Completed',
+          CLOSED: 'Closed',
+          CANCELLED: 'Cancelled',
+          REJECTED: 'Cancelled'
+        };
+        const normalizedItems = rawItems.map((sr) => {
+          const scope = sr.property?.complaintScope || sr.complaintScope || 'INDIVIDUAL_UNIT';
+          const isCommon = String(scope).toLowerCase().includes('common');
+          const rawStatus = sr.status || 'PENDING';
+          const mappedStatus = isCommon && rawStatus !== 'CLOSED'
+            ? 'Submitted'
+            : (statusMap[rawStatus] || rawStatus);
+          return {
+            ...sr,
+            id: sr.publicId || sr.id || sr._id,
+            category: sr.classification?.category || sr.category || 'Other Maintenance',
+            complaintScope: isCommon ? 'Common Area' : 'INDIVIDUAL_UNIT',
+            placeName: sr.property?.placeName || sr.placeName || '',
+            urgency: sr.priority === 'URGENT' ? 'Urgent' : sr.priority === 'HIGH' ? 'High' : (sr.urgency || 'Normal'),
+            preferredDate: sr.preferredSchedule?.date || sr.preferredDate || '',
+            preferredTimeSlot: sr.preferredSchedule?.timeSlot || sr.preferredTimeSlot || '',
+            status: mappedStatus,
+            thankYouMessage: sr.thankYouMessage || (isCommon && mappedStatus === 'Closed' ? 'Thank you! Your common area request has been completed.' : '')
+          };
+        });
+        setServiceRequests(normalizedItems);
+
+        // Ensure Resident gets a clean "Thank you" notification for closed Common Area requests
+        const closedCommonNotifs = normalizedItems
+          .filter((item) => item.complaintScope === 'Common Area' && item.status === 'Closed')
+          .map((item) => ({
+            id: `thankyou-${item.id}`,
+            title: 'Thank You! Common Area Request Completed',
+            message: item.thankYouMessage || `Thank you! Your common area request (${item.id}: ${item.title}) has been completed.`,
+            category: 'Services',
+            timestamp: item.updatedAt || new Date().toISOString(),
+            isRead: false,
+            relatedId: item.id,
+            relatedType: 'service_thank_you'
+          }));
+        if (closedCommonNotifs.length > 0) {
+          setData((prev) => {
+            const existingIds = new Set((prev.notifications || []).map((n) => n.id));
+            const additions = closedCommonNotifs.filter((n) => !existingIds.has(n.id));
+            return additions.length > 0
+              ? { ...prev, notifications: [...additions, ...(prev.notifications || [])] }
+              : prev;
+          });
+        }
       }
 
       if (gpRes.status === 'fulfilled' && gpRes.value) {
@@ -241,16 +296,38 @@ export function HouseholdProvider({ children }) {
     }
 
     try {
+      const isCommonArea = requestData.complaintScope === 'Common Area';
+      const userObj = currentUser || JSON.parse(localStorage.getItem('user') || 'null') || {};
       const result = await residentApi.createServiceRequest({
+        sourceRequestId: `RES-SR-${Date.now()}`,
+        householdId: userObj.householdId || 'HH-DEFAULT',
+        requesterId: userObj.userId || userObj.id || 'RES-USER',
+        requesterName: userObj.name || 'Resident',
+        location: {
+          propertyId: userObj.propertyId || 'PROP-RESIDENCE-01',
+          apartmentName: userObj.apartmentName || 'Bee Hive Residency',
+          flatNumber: userObj.flatNumber || 'A-101',
+          placeName: requestData.placeName || ''
+        },
+        complaintScope: isCommonArea ? 'Common Area' : 'INDIVIDUAL_UNIT',
+        requiresApproval: isCommonArea,
         title: requestData.title || requestData.category,
         description: requestData.description,
         category: requestData.category,
-        priority: requestData.priority || 'Normal',
+        urgency: requestData.urgency || requestData.priority || 'Normal',
+        priority: requestData.priority || requestData.urgency || 'Normal',
         preferredDate: requestData.preferredDate,
         preferredTimeSlot: requestData.preferredTimeSlot
       });
       await refreshBackendData();
-      logActivity(currentUser?.name || 'Resident', 'RESIDENT', `Submitted service request: ${requestData.title || requestData.category}`, 'wrench');
+      logActivity(
+        userObj.name || 'Resident',
+        'RESIDENT',
+        isCommonArea
+          ? `Submitted Common Area request for RWA approval: ${requestData.title || requestData.category}`
+          : `Submitted service request: ${requestData.title || requestData.category}`,
+        'wrench'
+      );
       return { success: true, ticket: result?.data ?? result };
     } catch (err) {
       return { success: false, error: err?.message || 'Failed to submit service request.' };
