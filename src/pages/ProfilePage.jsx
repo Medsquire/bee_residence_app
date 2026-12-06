@@ -95,7 +95,7 @@ export default function ProfilePage() {
               </Badge>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              {household.tower} • Flat {household.flatNumber} • {household.apartmentName}
+              {household?.tower || currentUser?.tower || 'Tower A'} • Flat {household?.flatNumber || currentUser?.flatNumber || 'Unit'} • {household?.apartmentName || currentUser?.propertyName || 'Bee Property'}
             </p>
             <p className="text-[11px] text-slate-400 mt-1 font-medium">
               Move-in Date: {currentUser?.moveInDate || '15 Apr 2023'}

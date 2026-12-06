@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import residentApi from '../services/residentApi';
+import { useAuth } from './AuthContext';
 import { loadFromStorage, saveToStorage } from '../utils/storage';
 import { generateTicketId, generateId, generateOtp } from '../utils/formatters';
 
@@ -9,6 +10,7 @@ const STORAGE_KEY = 'bee_residence_household_store_v2';
 const HouseholdContext = createContext(null);
 
 export function HouseholdProvider({ children }) {
+  const { currentUser } = useAuth();
   // Backend-backed states (hydrated from API)
   const [serviceRequests, setServiceRequests] = useState([]);
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
@@ -18,8 +20,8 @@ export function HouseholdProvider({ children }) {
   // These persist in localStorage until APIs are built
   const [data, setData] = useState(() => {
     const saved = loadFromStorage(STORAGE_KEY, null);
-    return saved || {
-      household: null,
+    const base = saved || {
+      household: { apartmentName: 'Bee Property', tower: 'Tower A', flatNumber: 'A-101' },
       members: [],
       visitors: [],
       vehicles: [],
@@ -30,7 +32,25 @@ export function HouseholdProvider({ children }) {
       amenities: [],
       amenityBookings: []
     };
+    if (!base.household) {
+      base.household = { apartmentName: 'Bee Property', tower: 'Tower A', flatNumber: 'A-101' };
+    }
+    return base;
   });
+
+  useEffect(() => {
+    if (currentUser) {
+      setData((prev) => ({
+        ...prev,
+        household: {
+          apartmentName: currentUser.propertyName || currentUser.apartmentName || prev.household?.apartmentName || 'Bee Property',
+          tower: currentUser.tower || currentUser.blockName || prev.household?.tower || 'Tower A',
+          flatNumber: currentUser.flatNumber || prev.household?.flatNumber || 'A-101',
+          householdId: currentUser.householdId || prev.household?.householdId || ''
+        }
+      }));
+    }
+  }, [currentUser]);
 
   const dataRef = useRef(data);
 

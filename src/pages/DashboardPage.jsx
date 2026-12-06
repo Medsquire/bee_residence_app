@@ -125,7 +125,7 @@ export default function DashboardPage() {
             <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-normal text-black dark:text-white bg-blue-50/90 dark:bg-slate-800/90 px-2.5 py-0.5 rounded-full border border-blue-200/80 dark:border-slate-700">
               <Building2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
               <span>
-                {household.tower} • Flat {household.flatNumber}
+                {household?.tower || currentUser?.tower || 'Tower A'} • Flat {household?.flatNumber || currentUser?.flatNumber || 'Unit'}
               </span>
             </p>
           </div>
