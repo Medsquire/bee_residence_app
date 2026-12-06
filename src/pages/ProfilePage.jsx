@@ -6,7 +6,6 @@ import ImagePreviewModal from '../components/common/ImagePreviewModal';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useToast } from '../context/ToastContext';
-import { EMERGENCY_CONTACTS } from '../data/initialData';
 import {
   User,
   Phone,
@@ -228,25 +227,8 @@ export default function ProfilePage() {
           <span>Society Emergency & Helpdesk Directory</span>
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-          {EMERGENCY_CONTACTS.map((contact, i) => (
-            <div
-              key={i}
-              className="p-3.5 rounded-2xl bg-white/80 border border-blue-100 shadow-xs flex flex-col justify-between"
-            >
-              <div>
-                <p className="font-bold text-blue-950">{contact.title}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">{contact.role}</p>
-              </div>
-              <a
-                href={`tel:${contact.phone}`}
-                className="mt-3 inline-flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-800"
-              >
-                <PhoneCall className="w-3.5 h-3.5" />
-                <span>{contact.phone}</span>
-              </a>
-            </div>
-          ))}
+        <div className="p-4 rounded-2xl bg-white/80 border border-blue-100 text-xs text-slate-500">
+          Emergency & helpdesk contact directory API is not yet available.
         </div>
       </div>
 

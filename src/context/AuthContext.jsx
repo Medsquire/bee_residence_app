@@ -1,116 +1,131 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { INITIAL_USERS } from '../data';
-import { loadFromStorage, saveToStorage, removeFromStorage } from '../utils/storage';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import residentApi from '../services/residentApi';
+import { removeFromStorage } from '../utils/storage';
 
-const AUTH_STORAGE_KEY = 'bee_residence_auth_user';
-const REMEMBER_KEY = 'bee_residence_remember_me';
+const LEGACY_AUTH_STORAGE_KEY = 'bee_residence_auth_user';
+const LEGACY_REMEMBER_KEY = 'bee_residence_remember_me';
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(() => {
-    // Check if session exists in storage
-    const saved = loadFromStorage(AUTH_STORAGE_KEY, null);
-    if (saved) return saved;
-    // Default to Rajesh Kumar (Head of Household) for smooth demo experience
-    return INITIAL_USERS[0];
-  });
+function normalizeUser(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = raw.id || raw.userId || raw._id || '';
+  const role = raw.role || 'RESIDENT';
+  const isHead =
+    raw.isHead === true ||
+    role === 'HEAD' ||
+    role === 'RESIDENT' ||
+    role === 'RESIDENT_HEAD';
 
-  const [rememberMe, setRememberMe] = useState(() => {
-    return loadFromStorage(REMEMBER_KEY, true);
-  });
-
-  useEffect(() => {
-    if (currentUser) {
-      saveToStorage(AUTH_STORAGE_KEY, currentUser);
-    } else {
-      removeFromStorage(AUTH_STORAGE_KEY);
-    }
-  }, [currentUser]);
-
-  const login = (phone, password, shouldRemember = true) => {
-    // Normalize phone number (strip spaces and +91 prefix)
-    const cleaned = ('' + phone).replace(/\D/g, '').slice(-10);
-    
-    // Find matching user from known users
-    const matched = INITIAL_USERS.find(
-      (u) => ('' + u.phone).replace(/\D/g, '').slice(-10) === cleaned
-    );
-
-    if (!matched) {
-      return { success: false, error: 'Phone number not registered with Flat 1204.' };
-    }
-
-    if (password !== 'bee123' && password !== 'password') {
-      return { success: false, error: 'Invalid password. (Use demo password: "bee123")' };
-    }
-
-    setCurrentUser(matched);
-    setRememberMe(shouldRemember);
-    saveToStorage(REMEMBER_KEY, shouldRemember);
-    return { success: true, user: matched };
+  return {
+    ...raw,
+    id,
+    userId: raw.userId || id,
+    name: raw.name || raw.fullName || raw.email || 'Resident',
+    email: raw.email || '',
+    phone: raw.phone || raw.contactNumber || '',
+    role,
+    isHead,
+    propertyId: raw.propertyId || '',
+    householdId: raw.householdId || '',
+    avatar: raw.avatar || raw.avatarUrl || ''
   };
+}
 
-  const loginWithOtp = (phone, otp) => {
-    const cleaned = ('' + phone).replace(/\D/g, '').slice(-10);
-    if (cleaned.length !== 10) {
-      return { success: false, error: 'Please enter a valid 10-digit mobile number.' };
+export function AuthProvider({ children }) {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [loading, setLoading] = useState(() => Boolean(residentApi.getAccessToken() || residentApi.getRefreshToken()));
+
+  // Validate stored token on mount via GET /api/v1/auth/me
+  useEffect(() => {
+    removeFromStorage(LEGACY_AUTH_STORAGE_KEY);
+    removeFromStorage(LEGACY_REMEMBER_KEY);
+
+    let active = true;
+    const hasToken = Boolean(residentApi.getAccessToken() || residentApi.getRefreshToken());
+
+    if (!hasToken) {
+      setLoading(false);
+      return () => {
+        active = false;
+      };
     }
-    if (('' + otp).trim() !== '123456') {
-      return { success: false, error: 'Invalid OTP. Please check and try again.' };
-    }
 
-    const matched = INITIAL_USERS.find(
-      (u) => ('' + u.phone).replace(/\D/g, '').slice(-10) === cleaned
-    );
+    (async () => {
+      try {
+        const profile = await residentApi.getMe();
+        if (active) {
+          setCurrentUser(normalizeUser(profile));
+        }
+      } catch {
+        residentApi.clearTokens();
+        if (active) {
+          setCurrentUser(null);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    })();
 
-    const formattedPhone = `+91 ${cleaned.slice(0, 5)} ${cleaned.slice(5)}`;
-    const sessionUser = matched || {
-      ...INITIAL_USERS[0],
-      phone: cleaned,
-      fullPhone: formattedPhone
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Listen for token refresh failure / expiration events from residentApi
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      setCurrentUser(null);
+      setLoading(false);
     };
 
-    setCurrentUser(sessionUser);
-    setRememberMe(true);
-    saveToStorage(REMEMBER_KEY, true);
-    return { success: true, user: sessionUser };
-  };
+    window.addEventListener('bee:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('bee:auth-expired', handleAuthExpired);
+  }, []);
 
-  const logout = () => {
-    setCurrentUser(null);
-    removeFromStorage(AUTH_STORAGE_KEY);
-  };
+  const login = useCallback(async (email, password) => {
+    try {
+      const data = await residentApi.login(email, password);
+      let userProfile = data?.user;
 
-  // Quick switch role between Head and Member for demonstration
-  const switchUser = (userId) => {
-    const user = INITIAL_USERS.find((u) => u.id === userId);
-    if (user) {
-      setCurrentUser(user);
+      if (!userProfile) {
+        userProfile = await residentApi.getMe();
+      }
+
+      const normalized = normalizeUser(userProfile);
+      setCurrentUser(normalized);
+      return { success: true, user: normalized };
+    } catch (err) {
+      return {
+        success: false,
+        error: err?.message || 'Unable to sign in. Please check your credentials.'
+      };
     }
-  };
+  }, []);
 
-  const updateProfile = (updates) => {
-    setCurrentUser((prev) => {
-      const updated = { ...prev, ...updates };
-      return updated;
-    });
-  };
+  const logout = useCallback(async () => {
+    await residentApi.logout();
+    setCurrentUser(null);
+  }, []);
 
-  const isHead = currentUser?.role === 'HEAD' || currentUser?.isHead === true;
+  const updateProfile = useCallback((updates) => {
+    setCurrentUser((prev) => (prev ? normalizeUser({ ...prev, ...updates }) : prev));
+  }, []);
+
+  const isHead = currentUser?.isHead === true || currentUser?.role === 'HEAD' || currentUser?.role === 'RESIDENT';
 
   return (
     <AuthContext.Provider
       value={{
         currentUser,
         isAuthenticated: !!currentUser,
+        loading,
         isHead,
         login,
-        loginWithOtp,
         logout,
-        switchUser,
-        updateProfile,
-        availableUsers: INITIAL_USERS
+        updateProfile
       }}
     >
       {children}
