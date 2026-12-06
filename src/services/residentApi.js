@@ -453,6 +453,21 @@ export const residentApi = {
     return webRequest('/api/Community/bookings', { method: 'POST', body });
   },
 
+  async updateAmenityBooking(id, body) {
+    return webRequest(`/api/Community/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+  },
+
+  async createResident(propertyId, body) {
+    const path = propertyId
+      ? `/api/Property/${encodeURIComponent(propertyId)}/residents`
+      : '/api/Property/residents';
+    return webRequest(path, { method: 'POST', body });
+  },
+
+  async deleteResident(residentId) {
+    return webRequest(`/api/Property/residents/${encodeURIComponent(residentId)}`, { method: 'DELETE' });
+  },
+
   async getAnnouncements(propertyId) {
     const q = propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : '';
     return webRequest(`/api/Community/announcements${q}`, { method: 'GET' });

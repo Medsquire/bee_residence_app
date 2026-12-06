@@ -123,15 +123,49 @@ export function HouseholdProvider({ children }) {
       const vh = extractArr(vehiclesRes);
       const pt = extractArr(petsRes);
 
-      if (am || bk || an || nt || vh || pt) {
+      const normalizedVehicles = vh ? vh.map((v) => ({
+        ...v,
+        type: v.vehicleType || v.type || 'Car',
+        registrationNumber: v.vehicleNumber || v.registrationNumber || '',
+        makeModel: v.makeModel || '',
+        color: v.color || '',
+        ownerName: v.ownerName || 'Resident',
+        parkingSlot: v.parkingSlot || ''
+      })) : null;
+
+      const normalizedPets = pt ? pt.map((p) => ({
+        ...p,
+        name: p.petName || p.name || '',
+        species: p.species || 'Dog',
+        breed: p.breed || '',
+        age: String(p.ageYears ?? p.age ?? ''),
+        vaccinated: (p.vaccinationStatus || '').toLowerCase().includes('up') || Boolean(p.vaccinated)
+      })) : null;
+
+      const normalizedBookings = bk ? bk.map((b) => ({
+        ...b,
+        bookingRef: b.bookingRef || `BKG-${b.id}`,
+        date: b.bookingDate || b.date || '',
+        slot: b.timeSlot || b.slot || '',
+        status: b.status === 'Approved' ? 'Confirmed' : (b.status || 'Pending')
+      })) : null;
+
+      const normalizedNotifications = nt ? nt.map((n) => ({
+        ...n,
+        category: n.notificationType === 'maintenance' ? 'Services'
+          : n.notificationType === 'visitor' ? 'Visitors'
+          : 'Community'
+      })) : null;
+
+      if (am || normalizedBookings || an || normalizedNotifications || normalizedVehicles || normalizedPets) {
         setData((prev) => ({
           ...prev,
           ...(am ? { amenities: am } : {}),
-          ...(bk ? { amenityBookings: bk } : {}),
+          ...(normalizedBookings ? { amenityBookings: normalizedBookings } : {}),
           ...(an ? { announcements: an } : {}),
-          ...(nt ? { notifications: nt } : {}),
-          ...(vh ? { vehicles: vh } : {}),
-          ...(pt ? { pets: pt } : {})
+          ...(normalizedNotifications ? { notifications: normalizedNotifications } : {}),
+          ...(normalizedVehicles ? { vehicles: normalizedVehicles } : {}),
+          ...(normalizedPets ? { pets: normalizedPets } : {})
         }));
       }
     } catch { /* background refresh, fail silently */ }
@@ -279,6 +313,218 @@ export function HouseholdProvider({ children }) {
     setData((prev) => ({ ...prev, [field]: typeof value === 'function' ? value(prev[field]) : value }));
   }, []);
 
+  // ── SQL-backed Vehicle, Pet, Family Member, Amenity & Notification actions ──
+  const addVehicle = useCallback(async (vehicleData) => {
+    try {
+      const payload = await residentApi.createVehicle(dataRef.current.household?.propertyId || '1', {
+        flatNumber: dataRef.current.household?.flatNumber || '101',
+        vehicleNumber: vehicleData.registrationNumber,
+        vehicleType: vehicleData.type || 'Car',
+        makeModel: vehicleData.makeModel,
+        color: vehicleData.color,
+        parkingSlot: vehicleData.parkingSlot
+      });
+      const v = payload?.data ?? payload;
+      const normalized = {
+        ...vehicleData,
+        ...v,
+        id: v?.id || generateId('VEH'),
+        type: v?.vehicleType || vehicleData.type || 'Car',
+        registrationNumber: v?.vehicleNumber || vehicleData.registrationNumber,
+        ownerName: vehicleData.ownerName || 'Resident'
+      };
+      setData((prev) => ({ ...prev, vehicles: [normalized, ...prev.vehicles] }));
+      return { success: true, vehicle: normalized };
+    } catch (err) {
+      return { success: false, error: err?.message };
+    }
+  }, []);
+
+  const updateVehicle = useCallback((id, updates) => {
+    setData((prev) => ({
+      ...prev,
+      vehicles: prev.vehicles.map((v) => (v.id === id ? { ...v, ...updates } : v))
+    }));
+    return { success: true };
+  }, []);
+
+  const deleteVehicle = useCallback(async (id) => {
+    try {
+      await residentApi.deleteVehicle(id);
+    } catch { /* ignore if non-numeric */ }
+    setData((prev) => ({ ...prev, vehicles: prev.vehicles.filter((v) => v.id !== id) }));
+    return { success: true };
+  }, []);
+
+  const addPet = useCallback(async (petData) => {
+    try {
+      const payload = await residentApi.createPet(dataRef.current.household?.propertyId || '1', {
+        flatNumber: dataRef.current.household?.flatNumber || '101',
+        petName: petData.name,
+        species: petData.species || 'Dog',
+        breed: petData.breed,
+        ageYears: parseInt(petData.age, 10) || 1,
+        vaccinationStatus: petData.vaccinated ? 'Up to date' : 'Pending'
+      });
+      const p = payload?.data ?? payload;
+      const normalized = {
+        ...petData,
+        ...p,
+        id: p?.id || generateId('PET'),
+        name: p?.petName || petData.name,
+        age: String(p?.ageYears ?? petData.age ?? 1),
+        vaccinated: Boolean(petData.vaccinated)
+      };
+      setData((prev) => ({ ...prev, pets: [normalized, ...prev.pets] }));
+      return { success: true, pet: normalized };
+    } catch (err) {
+      return { success: false, error: err?.message };
+    }
+  }, []);
+
+  const updatePet = useCallback((id, updates) => {
+    setData((prev) => ({
+      ...prev,
+      pets: prev.pets.map((p) => (p.id === id ? { ...p, ...updates } : p))
+    }));
+    return { success: true };
+  }, []);
+
+  const deletePet = useCallback(async (id) => {
+    try {
+      await residentApi.deletePet(id);
+    } catch { /* ignore */ }
+    setData((prev) => ({ ...prev, pets: prev.pets.filter((p) => p.id !== id) }));
+    return { success: true };
+  }, []);
+
+  const addFamilyMember = useCallback(async (memberData) => {
+    try {
+      const payload = await residentApi.createResident(dataRef.current.household?.propertyId || '1', {
+        flatNumber: dataRef.current.household?.flatNumber || '101',
+        residentType: memberData.relationship || 'Member',
+        fullName: memberData.name,
+        phone: memberData.phone || '',
+        email: memberData.email || null
+      });
+      const r = payload?.data ?? payload;
+      const normalized = {
+        ...memberData,
+        id: r?.id || generateId('MEM'),
+        name: r?.fullName || memberData.name
+      };
+      setData((prev) => ({ ...prev, members: [...prev.members, normalized] }));
+      return { success: true, member: normalized };
+    } catch (err) {
+      return { success: false, error: err?.message };
+    }
+  }, []);
+
+  const updateFamilyMember = useCallback((id, updates) => {
+    setData((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === id ? { ...m, ...updates } : m))
+    }));
+    return { success: true };
+  }, []);
+
+  const removeFamilyMember = useCallback(async (id) => {
+    try {
+      await residentApi.deleteResident(id);
+    } catch { /* ignore */ }
+    setData((prev) => ({ ...prev, members: prev.members.filter((m) => m.id !== id) }));
+    return { success: true };
+  }, []);
+
+  const bookAmenity = useCallback(async (bookingData) => {
+    try {
+      const payload = await residentApi.createAmenityBooking({
+        amenityId: bookingData.amenityId,
+        propertyId: dataRef.current.household?.propertyId || '1',
+        flatNumber: dataRef.current.household?.flatNumber || '101',
+        residentName: bookingData.residentName || 'Resident',
+        bookingDate: bookingData.date,
+        timeSlot: bookingData.slot,
+        purpose: bookingData.purpose,
+        status: 'Pending'
+      });
+      const b = payload?.data ?? payload;
+      const normalized = {
+        ...bookingData,
+        ...b,
+        id: b?.id || generateId('BKG'),
+        bookingRef: `BKG-${b?.id || Date.now()}`,
+        date: b?.bookingDate || bookingData.date,
+        slot: b?.timeSlot || bookingData.slot,
+        status: b?.status || 'Pending'
+      };
+      setData((prev) => ({ ...prev, amenityBookings: [normalized, ...prev.amenityBookings] }));
+      return { success: true, booking: normalized };
+    } catch (err) {
+      return { success: false, error: err?.message };
+    }
+  }, []);
+
+  const approveAmenityBooking = useCallback(async (id) => {
+    try {
+      await residentApi.updateAmenityBooking(id, { status: 'Confirmed', bookingDate: new Date().toISOString().slice(0, 10), timeSlot: '' });
+    } catch { /* ignore */ }
+    setData((prev) => ({
+      ...prev,
+      amenityBookings: prev.amenityBookings.map((b) => (b.id === id ? { ...b, status: 'Confirmed' } : b))
+    }));
+    return { success: true };
+  }, []);
+
+  const cancelAmenityBooking = useCallback(async (id) => {
+    try {
+      await residentApi.updateAmenityBooking(id, { status: 'Cancelled', bookingDate: new Date().toISOString().slice(0, 10), timeSlot: '' });
+    } catch { /* ignore */ }
+    setData((prev) => ({
+      ...prev,
+      amenityBookings: prev.amenityBookings.map((b) => (b.id === id ? { ...b, status: 'Cancelled' } : b))
+    }));
+    return { success: true };
+  }, []);
+
+  const markNotificationRead = useCallback(async (id) => {
+    try {
+      await residentApi.markNotificationRead(id);
+    } catch { /* ignore */ }
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+    }));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    const unread = dataRef.current.notifications.filter((n) => !n.isRead);
+    await Promise.allSettled(unread.map((n) => residentApi.markNotificationRead(n.id)));
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, isRead: true }))
+    }));
+  }, []);
+
+  const deleteNotification = useCallback((id) => {
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.filter((n) => n.id !== id)
+    }));
+  }, []);
+
+  const createPreApprovedPass = useCallback(async (passData) => {
+    return createPassRequest(passData);
+  }, [createPassRequest]);
+
+  const markPassUsed = useCallback((passId) => {
+    setPreApprovedPasses((prev) => prev.map((p) => (p.id === passId ? { ...p, status: 'USED' } : p)));
+  }, []);
+
+  const cancelPass = useCallback((passId) => {
+    return revokePass(passId);
+  }, [revokePass]);
+
   // ── Reset ───────────────────────────────────────────────────────────────
   const resetAllData = useCallback(() => {
     const fresh = {
@@ -308,18 +554,34 @@ export function HouseholdProvider({ children }) {
     approvePassRequest,
     rejectPassRequest,
 
-    // Local-only (no backend yet)
+    // Derived counters
+    pendingVisitorsCount: data.visitors.filter((v) => v.status === 'Pending').length,
+    activeServicesCount: serviceRequests.filter((s) => !['Closed', 'Resolved', 'CLOSED', 'RESOLVED'].includes(s.status)).length,
+    activePassesCount: preApprovedPasses.filter((p) => !['REVOKED', 'EXPIRED', 'USED'].includes(p.status)).length,
+    vehiclesCount: data.vehicles.length,
+    unreadNotificationsCount: data.notifications.filter((n) => !n.isRead).length,
+
+    // SQL/REST-backed actions
     household: data.household,
     setHousehold: setField('household'),
     members: data.members,
     setMembers: setField('members'),
+    addFamilyMember,
+    updateFamilyMember,
+    removeFamilyMember,
     visitors: data.visitors,
     setVisitors: setField('visitors'),
     decideVisitor,
     vehicles: data.vehicles,
     setVehicles: setField('vehicles'),
+    addVehicle,
+    updateVehicle,
+    deleteVehicle,
     notifications: data.notifications,
     setNotifications: setField('notifications'),
+    markNotificationRead,
+    markAllNotificationsRead,
+    deleteNotification,
     announcements: data.announcements,
     setAnnouncements: setField('announcements'),
     activityLogs: data.activityLogs,
@@ -327,10 +589,19 @@ export function HouseholdProvider({ children }) {
     addNotification,
     pets: data.pets,
     setPets: setField('pets'),
+    addPet,
+    updatePet,
+    deletePet,
     amenities: data.amenities,
     setAmenities: setField('amenities'),
     amenityBookings: data.amenityBookings,
     setAmenityBookings: setField('amenityBookings'),
+    bookAmenity,
+    approveAmenityBooking,
+    cancelAmenityBooking,
+    createPreApprovedPass,
+    markPassUsed,
+    cancelPass,
 
     // Helpers
     resetAllData,
