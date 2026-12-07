@@ -237,8 +237,15 @@ async function webRequest(path, options = {}) {
     throw buildError('Web API base URL is not configured.', 0);
   }
 
-  const { method = 'GET', body, headers = {} } = options;
+  const { method = 'GET', body, headers = {}, auth = true } = options;
   const requestHeaders = { ...headers };
+
+  if (auth) {
+    const token = getAccessToken();
+    if (token && !requestHeaders.Authorization) {
+      requestHeaders.Authorization = `Bearer ${token}`;
+    }
+  }
 
   let requestBody = body;
   if (body !== undefined && body !== null && !(body instanceof FormData)) {
@@ -284,18 +291,17 @@ export const residentApi = {
   resolveMediaUrl,
 
   // -------------------------------------------------------------
-  // Authentication (/api/v1/auth)
+  // Authentication (SQL Web API /api/Auth/*)
   // -------------------------------------------------------------
   async login(email, password) {
-    const payload = await restRequest('/api/v1/auth/login', {
+    const payload = await webRequest('/api/Auth/login', {
       method: 'POST',
       body: { email, password },
-      auth: false,
-      skipRefresh: true
+      auth: false
     });
 
     const data = payload?.data ?? payload ?? {};
-    const accessToken = data.accessToken || data.token;
+    const accessToken = data.accessToken || data.token || data.user?.token;
     const refreshToken = data.refreshToken;
 
     if (!accessToken) {
@@ -306,8 +312,27 @@ export const residentApi = {
     return data;
   },
 
+  async otpLogin(phone, otp) {
+    const payload = await webRequest('/api/Auth/otp-login', {
+      method: 'POST',
+      body: { phone, otp },
+      auth: false
+    });
+
+    const data = payload?.data ?? payload ?? {};
+    const accessToken = data.accessToken || data.token || data.user?.token;
+    const refreshToken = data.refreshToken;
+
+    if (!accessToken) {
+      throw buildError('OTP login succeeded without an access token.', 500, payload);
+    }
+
+    setTokens({ accessToken, refreshToken });
+    return data;
+  },
+
   async getMe() {
-    const payload = await restRequest('/api/v1/auth/me', {
+    const payload = await webRequest('/api/Auth/me', {
       method: 'GET'
     });
     return payload?.data ?? payload;

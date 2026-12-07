@@ -116,32 +116,24 @@ export function AuthProvider({ children }) {
     }
 
     try {
-      const residents = await residentApi.getResidents().catch(() => []);
-      const matched = (Array.isArray(residents) ? residents : []).find((r) => {
-        const rp = String(r.phone || '').replace(/\D/g, '').slice(-10);
-        return rp && rp === cleanPhone;
-      });
+      const data = await residentApi.otpLogin(cleanPhone, String(otpCode).trim());
+      const apiUser = data?.user || null;
 
-      // Establish live REST API session for service requests & gate passes
-      let apiUser = null;
-      try {
-        const data = await residentApi.login('resident@beeproperty.com', 'password123');
-        apiUser = data?.user || null;
-      } catch {
-        // continue with SQL resident profile if REST login unavailable
+      if (!apiUser) {
+        return { success: false, error: 'Phone number not registered in SQL directory.' };
       }
 
       const normalized = normalizeUser({
-        ...(apiUser || {}),
-        id: matched?.id || apiUser?.userId || `RES-${cleanPhone}`,
-        userId: apiUser?.userId || matched?.id || `RES-${cleanPhone}`,
-        name: matched?.fullName || apiUser?.name || `Resident (${cleanPhone})`,
-        email: matched?.email || apiUser?.email || '',
-        phone: matched?.phone || `+91 ${cleanPhone}`,
-        flatNumber: matched?.flatNumber || apiUser?.flatNumber || '',
-        propertyId: matched?.propertyId || apiUser?.propertyId || '1',
-        propertyName: matched?.propertyName || apiUser?.apartmentName || 'Bee Property',
-        role: 'RESIDENT',
+        ...apiUser,
+        id: apiUser.id || apiUser.userId || `RES-${cleanPhone}`,
+        userId: apiUser.userId || apiUser.id || `RES-${cleanPhone}`,
+        name: apiUser.name || `Resident (${cleanPhone})`,
+        email: apiUser.email || '',
+        phone: apiUser.phone || `+91 ${cleanPhone}`,
+        flatNumber: apiUser.flatNumber || '',
+        propertyId: apiUser.propertyId || '1',
+        propertyName: apiUser.apartmentName || 'Bee Property',
+        role: apiUser.role || 'RESIDENT',
         isHead: true
       });
       setCurrentUser(normalized);
