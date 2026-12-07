@@ -16,26 +16,18 @@ export function HouseholdProvider({ children }) {
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
 
-  // Local-only states (no backend endpoint available yet)
-  // These persist in localStorage until APIs are built
-  const [data, setData] = useState(() => {
-    const saved = loadFromStorage(STORAGE_KEY, null);
-    const base = saved || {
-      household: { apartmentName: 'Bee Property', tower: 'Tower A', flatNumber: 'A-101' },
-      members: [],
-      visitors: [],
-      vehicles: [],
-      notifications: [],
-      announcements: [],
-      activityLogs: [],
-      pets: [],
-      amenities: [],
-      amenityBookings: []
-    };
-    if (!base.household) {
-      base.household = { apartmentName: 'Bee Property', tower: 'Tower A', flatNumber: 'A-101' };
-    }
-    return base;
+  // Hydrated strictly from live backend APIs
+  const [data, setData] = useState({
+    household: { apartmentName: '', tower: '', flatNumber: '' },
+    members: [],
+    visitors: [],
+    vehicles: [],
+    notifications: [],
+    announcements: [],
+    activityLogs: [],
+    pets: [],
+    amenities: [],
+    amenityBookings: []
   });
 
   useEffect(() => {
@@ -43,9 +35,9 @@ export function HouseholdProvider({ children }) {
       setData((prev) => ({
         ...prev,
         household: {
-          apartmentName: currentUser.propertyName || currentUser.apartmentName || prev.household?.apartmentName || 'Bee Property',
-          tower: currentUser.tower || currentUser.blockName || prev.household?.tower || 'Tower A',
-          flatNumber: currentUser.flatNumber || prev.household?.flatNumber || 'A-101',
+          apartmentName: currentUser.propertyName || currentUser.apartmentName || prev.household?.apartmentName || '',
+          tower: currentUser.tower || currentUser.blockName || prev.household?.tower || '',
+          flatNumber: currentUser.flatNumber || prev.household?.flatNumber || '',
           householdId: currentUser.householdId || prev.household?.householdId || ''
         }
       }));
@@ -253,8 +245,8 @@ export function HouseholdProvider({ children }) {
     refreshBackendData();
   }, [refreshBackendData]);
 
-  // ── Visitor decisions (local queue until security-decision API exists) ──
-  const decideVisitor = useCallback((visitorId, decision, note = '', user) => {
+  // ── Visitor decisions (backed by live REST security-decision API) ───────
+  const decideVisitor = useCallback(async (visitorId, decision, note = '', user) => {
     const prev = dataRef.current;
     const visitor = prev.visitors.find((v) => v.id === visitorId);
     if (!visitor) return { success: false, message: 'Visitor record not found.' };
@@ -266,53 +258,28 @@ export function HouseholdProvider({ children }) {
       };
     }
 
-    const now = new Date().toISOString();
-    const updatedVisitors = prev.visitors.map((v) =>
-      v.id === visitorId
-        ? { ...v, status: decision, decisionBy: user?.name || 'Resident', decidedAt: now, decisionNote: note }
-        : v
-    );
-    const updatedNotifs = prev.notifications.map((n) =>
-      n.relatedType === 'visitor' && n.relatedId === visitorId ? { ...n, isRead: true } : n
-    );
-    const logText = decision === 'Leave at Gate'
-      ? `Instructed security: Leave parcels at gate for ${visitor.name}`
-      : `${decision} visitor entry for ${visitor.name}`;
-    const newLog = {
-      id: generateId('LOG'),
-      actorName: user?.name || 'Resident',
-      actorRole: user?.role || 'MEMBER',
-      action: logText,
-      timestamp: now,
-      icon: decision === 'Approved' ? 'user-check' : 'user-x'
-    };
-
-    const nextState = { ...prev, visitors: updatedVisitors, notifications: updatedNotifs, activityLogs: [newLog, ...prev.activityLogs] };
-    dataRef.current = nextState;
-    setData(nextState);
-
-    // Also try the security resident decision API (best-effort)
-    if (visitor.accessRequestId) {
-      residentApi.decideAccessRequest(visitor.accessRequestId, decision).catch(() => { /* ignore */ });
+    const requestId = visitor.accessRequestId || visitor.id;
+    try {
+      await residentApi.decideAccessRequest(requestId, decision);
+      await refreshBackendData();
+      logActivity(
+        user?.name || 'Resident',
+        user?.role || 'RESIDENT',
+        decision === 'Leave at Gate'
+          ? `Instructed security: Leave parcels at gate for ${visitor.name}`
+          : `${decision} visitor entry for ${visitor.name}`,
+        decision === 'Approved' ? 'user-check' : 'user-x'
+      );
+      return { success: true, message: `Visitor entry ${decision.toLowerCase()} successfully.` };
+    } catch (err) {
+      return { success: false, message: err?.message || 'Unable to submit visitor decision to server.' };
     }
-
-    return { success: true, message: `Visitor entry ${decision.toLowerCase()} successfully.` };
-  }, []);
+  }, [refreshBackendData, logActivity]);
 
   // ── Service Requests (backed by API) ────────────────────────────────────
   const addServiceRequest = useCallback(async (requestData, currentUser) => {
     if (!residentApi.getAccessToken()) {
-      // Offline fallback: local only
-      const localRequest = {
-        id: generateTicketId('SR'),
-        ...requestData,
-        status: 'Pending',
-        submittedAt: new Date().toISOString(),
-        submittedBy: currentUser?.name || 'Resident',
-        isLocalOnly: true
-      };
-      setServiceRequests((prev) => [localRequest, ...prev]);
-      return { success: true, ticket: localRequest };
+      return { success: false, error: 'Please sign in to submit a service request.' };
     }
 
     try {
