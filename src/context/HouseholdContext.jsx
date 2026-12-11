@@ -144,11 +144,24 @@ export function HouseholdProvider({ children }) {
           const mappedStatus = isCommon && rawStatus !== 'CLOSED'
             ? 'Submitted'
             : (statusMap[rawStatus] || rawStatus);
+          const aptName = sr.property?.apartmentName || sr.apartmentName || '';
+          const towName = sr.property?.tower && sr.property.tower !== 'Common Area' ? sr.property.tower : '';
+          const metaType = String(sr.metadata?.commonAreaType || '').toUpperCase();
+          const commonAreaType = isCommon
+            ? (metaType === 'APARTMENT'
+                ? 'APARTMENT'
+                : metaType === 'OUTSIDE' || aptName === 'Outside Area' || aptName === 'Common Area' || !aptName
+                  ? 'OUTSIDE'
+                  : 'APARTMENT')
+            : '';
           return {
             ...sr,
             id: sr.publicId || sr.id || sr._id,
             category: sr.classification?.category || sr.category || 'Other Maintenance',
             complaintScope: isCommon ? 'Common Area' : 'INDIVIDUAL_UNIT',
+            commonAreaType,
+            apartmentName: aptName,
+            tower: towName,
             placeName: sr.property?.placeName || sr.placeName || '',
             urgency: sr.priority === 'URGENT' ? 'Urgent' : sr.priority === 'HIGH' ? 'High' : (sr.urgency || 'Normal'),
             preferredDate: sr.preferredSchedule?.date || sr.preferredDate || '',
@@ -377,7 +390,14 @@ export function HouseholdProvider({ children }) {
 
     try {
       const isCommonArea = requestData.complaintScope === 'Common Area';
+      const isOutsideCommon = isCommonArea && requestData.commonAreaType === 'OUTSIDE';
       const userObj = currentUser || JSON.parse(localStorage.getItem('user') || 'null') || {};
+      const resolvedApartment = isOutsideCommon
+        ? 'Outside Area'
+        : (requestData.apartmentName || userObj.apartmentName || 'Bee Hive Residency');
+      const resolvedTower = isOutsideCommon
+        ? ''
+        : (requestData.towerName || requestData.tower || userObj.tower || userObj.blockName || '');
       const result = await residentApi.createServiceRequest({
         sourceRequestId: `RES-SR-${Date.now()}`,
         householdId: userObj.householdId || 'HH-DEFAULT',
@@ -385,11 +405,15 @@ export function HouseholdProvider({ children }) {
         requesterName: userObj.name || 'Resident',
         location: {
           propertyId: userObj.propertyId || 'PROP-RESIDENCE-01',
-          apartmentName: userObj.apartmentName || 'Bee Hive Residency',
-          flatNumber: userObj.flatNumber || 'A-101',
-          placeName: requestData.placeName || ''
+          apartmentName: resolvedApartment,
+          tower: resolvedTower,
+          towerName: resolvedTower,
+          flatNumber: isCommonArea ? '' : (userObj.flatNumber || 'A-101'),
+          placeName: requestData.placeName || '',
+          commonAreaType: isCommonArea ? (requestData.commonAreaType || 'APARTMENT') : ''
         },
         complaintScope: isCommonArea ? 'Common Area' : 'INDIVIDUAL_UNIT',
+        commonAreaType: isCommonArea ? (requestData.commonAreaType || 'APARTMENT') : '',
         requiresApproval: isCommonArea,
         title: requestData.title || requestData.category,
         description: requestData.description,

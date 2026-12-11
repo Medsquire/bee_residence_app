@@ -19,7 +19,8 @@ import {
   PlayCircle,
   ChevronRight,
   AlertTriangle,
-  CheckCheck
+  CheckCheck,
+  MapPin
 } from 'lucide-react';
 
 const STATUS_STEPS = ['Submitted', 'Assigned', 'In Progress', 'Completed', 'Closed'];
@@ -140,6 +141,16 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
             </div>
             <h4 className="text-sm sm:text-base font-medium text-black dark:text-white">{ticket.title}</h4>
             <p className="text-xs text-black/75 dark:text-slate-300 mt-1 leading-relaxed">{ticket.description}</p>
+            {isCommonArea && (
+              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/90 dark:bg-slate-900/70 border border-blue-200/70 dark:border-slate-700 text-[11px] font-medium text-blue-800 dark:text-sky-200">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {ticket.commonAreaType === 'OUTSIDE' || !ticket.apartmentName || ticket.apartmentName === 'Outside Area' || ticket.apartmentName === 'Common Area'
+                    ? `Outside Area${ticket.placeName ? ` · ${ticket.placeName}` : ''}`
+                    : `${ticket.apartmentName}${ticket.tower ? ` · ${ticket.tower}` : ''}${ticket.placeName ? ` · ${ticket.placeName}` : ''}`}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Attached Photos Gallery if available */}
