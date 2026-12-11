@@ -169,6 +169,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
   const [liveProperties, setLiveProperties] = useState([]);
 
   useEffect(() => {
+    if (!isOpen && liveProperties.length > 0) return;
     let cancelled = false;
     residentApi.getServiceCategories('Active')
       .then((res) => {
@@ -197,20 +198,25 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
         const detailed = await Promise.all(
           active.map(async (p) => {
             try {
-              const det = await residentApi.getPropertyById(p.id);
-              return det?.data ?? det ?? p;
+              const blkRes = await residentApi.getPropertyBlocks(p.id);
+              const blocks = Array.isArray(blkRes?.data)
+                ? blkRes.data
+                : Array.isArray(blkRes)
+                  ? blkRes
+                  : [];
+              return { ...p, blocks };
             } catch {
               return p;
             }
           })
         );
-        if (!cancelled) {
+        if (!cancelled && detailed.length > 0) {
           setLiveProperties(detailed);
         }
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [isOpen, liveProperties.length]);
 
   const propertyNames = React.useMemo(() => {
     const set = new Set();

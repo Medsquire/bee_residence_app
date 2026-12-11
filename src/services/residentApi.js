@@ -464,6 +464,12 @@ export const residentApi = {
     });
   },
 
+  async getPropertyBlocks(propertyId) {
+    return webRequest(`/api/Property/${encodeURIComponent(propertyId)}/blocks`, {
+      method: 'GET'
+    });
+  },
+
   async getServiceCategories(status = 'Active') {
     const q = status ? `?status=${encodeURIComponent(status)}` : '';
     return webRequest(`/api/Settings/categories${q}`, { method: 'GET', auth: false });
