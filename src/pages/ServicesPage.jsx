@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import residentApi from '../services/residentApi';
 import PageHeader from '../components/common/PageHeader';
 import AddIconButton from '../components/common/AddIconButton';
 import SearchInput from '../components/common/SearchInput';
@@ -81,27 +82,53 @@ const SUMMARY_CARDS = [
   }
 ];
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   'All Categories',
-  'Apartment Issues',
+  'Housekeeping and Cleaning',
+  'Security Services',
+  'Facility Management',
+  'Electrical Maintenance',
   'Plumbing',
-  'Electrical Repairs',
-  'Water Pump and Motor',
-  'Cleaning',
-  'Sanitation',
-  'Air Conditioning',
-  'Washing Machine',
-  'Television',
-  'Wi-Fi and Internet',
-  'Carpentry',
-  'Painting',
+  'HVAC / Air Conditioning',
+  'Fire Safety and Fire Protection Systems',
+  'Lift / Elevator Maintenance',
+  'DG Set / Generator Maintenance',
+  'STP / WTP / Water Treatment',
+  'Landscaping and Gardening',
   'Pest Control',
-  'Refrigerator',
-  'Other Maintenance'
+  'Civil Works and Carpentry',
+  'Painting and Waterproofing',
+  'IT, Networking and CCTV',
+  'Access Control and Intercom',
+  'Waste Management',
+  'Swimming Pool Maintenance',
+  'Gym / Clubhouse Equipment Maintenance',
+  'Appliance Repair',
+  'Moving and Relocation',
+  'Property Leasing / Real Estate Services',
+  'Other'
 ];
 
 export default function ServicesPage() {
   const { serviceRequests, activeServicesCount } = useHousehold();
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+
+  useEffect(() => {
+    let cancelled = false;
+    residentApi.getServiceCategories('Active')
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        const names = rows
+          .slice()
+          .sort((a, b) => Number(a.id || 999) - Number(b.id || 999))
+          .map((c) => c.name || c.category)
+          .filter(Boolean);
+        if (names.length > 0) setCategories(['All Categories', ...names]);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   // Mandatory PRD Requirement: Service request form MUST BE HIDDEN BY DEFAULT!
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -240,7 +267,7 @@ export default function ServicesPage() {
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="w-full sm:w-auto px-3 py-2.5 glass-input rounded-xl text-xs font-medium text-black dark:text-white focus:outline-none"
           >
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>

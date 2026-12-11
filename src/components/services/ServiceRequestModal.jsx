@@ -1,92 +1,133 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Modal from '../common/Modal';
 import FormActionFooter from '../common/FormActionFooter';
 import ImagePreviewModal from '../common/ImagePreviewModal';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
+import residentApi from '../../services/residentApi';
 import { Camera, Sparkles, X, Plus } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
-const SERVICE_CATEGORIES = [
-  'Apartment Issues',
+const DEFAULT_SERVICE_CATEGORIES = [
+  'Housekeeping and Cleaning',
+  'Security Services',
+  'Facility Management',
+  'Electrical Maintenance',
   'Plumbing',
-  'Electrical Repairs',
-  'Water Pump and Motor',
-  'Cleaning',
-  'Sanitation',
-  'Air Conditioning',
-  'Washing Machine',
-  'Television',
-  'Wi-Fi and Internet',
-  'Carpentry',
-  'Painting',
+  'HVAC / Air Conditioning',
+  'Fire Safety and Fire Protection Systems',
+  'Lift / Elevator Maintenance',
+  'DG Set / Generator Maintenance',
+  'STP / WTP / Water Treatment',
+  'Landscaping and Gardening',
   'Pest Control',
-  'Refrigerator',
-  'Other Maintenance'
+  'Civil Works and Carpentry',
+  'Painting and Waterproofing',
+  'IT, Networking and CCTV',
+  'Access Control and Intercom',
+  'Waste Management',
+  'Swimming Pool Maintenance',
+  'Gym / Clubhouse Equipment Maintenance',
+  'Appliance Repair',
+  'Moving and Relocation',
+  'Property Leasing / Real Estate Services',
+  'Other'
 ];
 
 const AI_SAMPLE_DESCRIPTIONS = {
-  'Apartment Issues': [
-    'Dampness and paint peeling observed on living room ceiling near balcony. Seepage appears to be coming from the upper floor.',
-    'Balcony sliding glass door latch is jammed and off the runner track, making it hard to close safely.'
+  'Housekeeping and Cleaning': [
+    'Deep balcony floor and sliding glass window track cleaning required to clear heavy dust and hard water stains.',
+    'Lobby corridor floor sanitization and high-reach glass cleaning requested.'
+  ],
+  'Security Services': [
+    'Main gate visitor verification intercom is intermittently unresponsive; security barrier inspection needed.',
+    'Perimeter CCTV motion alert calibration and night patrol checkpoint inspection requested.'
+  ],
+  'Facility Management': [
+    'Common corridor ceiling light and door closer alignment inspection needed near staircase landing.',
+    'Routine preventive apartment facility inspection requested for utility shaft and common duct.'
+  ],
+  'Electrical Maintenance': [
+    'Main circuit breaker tripped twice today when switching on kitchen appliances; two power sockets have no power.',
+    'Flickering ceiling LED panel in hallway; switchboard plate feels noticeably warm to touch.'
   ],
   Plumbing: [
     'Under-sink drainage pipe in master bathroom is continuously leaking, causing water pooling on the floor.',
     'Low water pressure in kitchen faucet and mixer lever is stiff with leakage around the mounting base.',
     'Bathroom flush tank valve runs continuously without auto shut-off, causing water overflow.'
   ],
-  'Electrical Repairs': [
-    'Main circuit breaker tripped twice today when switching on kitchen appliances; two power sockets have no power.',
-    'Flickering ceiling LED panel in hallway; switchboard plate feels noticeably warm to touch.'
-  ],
-  'Water Pump and Motor': [
-    'Utility water booster pump is making loud grinding noise and failing to shut off automatically after use.',
-    'Water pump failing to prime; water supply to overhead secondary tank is halted.'
-  ],
-  Cleaning: [
-    'Deep balcony floor and sliding glass window track cleaning required to clear heavy dust and hard water stains.',
-    'Kitchen tile degreasing and chimney surface deep cleaning requested.'
-  ],
-  Sanitation: [
-    'Main bathroom drain is backing up slowly with unpleasant odor. Anti-bacterial sanitization and clog clearance needed.',
-    'Kitchen sink grease trap sanitation and exhaust duct disinfection requested.'
-  ],
-  'Air Conditioning': [
+  'HVAC / Air Conditioning': [
     'Master bedroom split AC is blowing ambient air instead of cooling; water leakage noticed dripping inside the room.',
     'Living room AC indoor unit produces rattling fan noise at medium speed and requires seasonal filter and coil servicing.'
   ],
-  'Washing Machine': [
-    'Front-load washing machine vibrates excessively during high-speed spin cycle and error code E04 is flashing.',
-    'Washing machine inlet solenoid valve is humming but no water enters the wash drum.'
+  'Fire Safety and Fire Protection Systems': [
+    'Floor fire hydrant landing valve pressure gauge inspection and smoke detector check requested.',
+    'Corridor fire alarm sounder strobe indicator needs routine testing and calibration.'
   ],
-  Television: [
-    'Smart TV in living room shows horizontal flickering lines across the bottom third of display; sound is normal.',
-    'Wall mount bracket anchor is slightly loose; need technician to re-secure TV safely.'
+  'Lift / Elevator Maintenance': [
+    'Passenger lift produces mild jerking when stopping on floor 3 and door sensor takes longer to close.',
+    'Elevator cabin intercom button and emergency ARD battery backup check requested.'
   ],
-  'Wi-Fi and Internet': [
-    'Fiber optic router displays red LOS indicator intermittently; Wi-Fi speed drops severely in rear bedrooms.',
-    'Ethernet wall port in study room is not negotiating gigabit link; requires RJ45 re-crimping and line testing.'
+  'DG Set / Generator Maintenance': [
+    'Automatic mains failure changeover to DG backup delayed by 30 seconds during power fluctuation.',
+    'DG acoustic enclosure exhaust vibration check and scheduled oil pressure inspection needed.'
   ],
-  Carpentry: [
-    'Modular kitchen cabinet hinge has detached from the frame and drawer soft-close slide is stuck.',
-    'Main entrance wooden door has swollen at the bottom edge and scrapes against the tile flooring.'
+  'STP / WTP / Water Treatment': [
+    'Domestic water softener line pressure is low; WTP booster pump and chlorination dosing check requested.',
+    'STP treated flushing water line showing mild odor; aeration blower inspection needed.'
   ],
-  Painting: [
-    'Touch-up painting required for dining area wall after minor plaster repair; neutral off-white shade.',
-    'Watermark stain on bedroom accent wall requires primer sealant coat and single coat repaint.'
+  'Landscaping and Gardening': [
+    'Automated lawn sprinkler valve near central pathway is leaking continuously and requires nozzle adjustment.',
+    'Overgrown ornamental hedge trimming and podium garden drainage cleanup requested.'
   ],
   'Pest Control': [
     'Small cockroach activity observed behind kitchen under-counter cabinets; herbal gel pest treatment requested.',
     'Ant trail along balcony skirting and bathroom threshold; eco-friendly pest control needed.'
   ],
-  Refrigerator: [
-    'Double-door refrigerator freezer section is freezing excess frost while the lower refrigeration compartment is barely cold.',
-    'Compressor at rear is clicking every few minutes and running hot without cooling properly.'
+  'Civil Works and Carpentry': [
+    'Modular kitchen cabinet hinge has detached from the frame and drawer soft-close slide is stuck.',
+    'Main entrance wooden door has swollen at the bottom edge and scrapes against the tile flooring.'
   ],
-  'Other Maintenance': [
-    'Curtain rod bracket came loose from drywall ceiling in living room; needs re-anchoring with heavy-duty plugs.',
-    'Door closer hydraulic cylinder on main door has lost tension and slams shut loudly.'
+  'Painting and Waterproofing': [
+    'Touch-up painting required for dining area wall after minor plaster repair; neutral off-white shade.',
+    'Dampness and watermark stain on bedroom ceiling corner requires waterproofing sealant coat and repaint.'
+  ],
+  'IT, Networking and CCTV': [
+    'Fiber optic router displays red LOS indicator intermittently; Wi-Fi connectivity drops in rear bedrooms.',
+    'Tower corridor CCTV camera feed is blurry; PoE switch port and lens cleaning requested.'
+  ],
+  'Access Control and Intercom': [
+    'Video door phone / intercom unit in foyer rings faintly and biometric lobby door reader fails intermittently.',
+    'RFID Boom barrier tag reader at entrance gate is not detecting registered vehicle sticker.'
+  ],
+  'Waste Management': [
+    'Floor wet/dry waste segregation chute door latch is loose and needs sanitization.',
+    'Scheduled bulk garden/packaging waste pickup requested from utility bay.'
+  ],
+  'Swimming Pool Maintenance': [
+    'Clubhouse pool filtration circulation pressure is low and pH/chlorine balancing check is requested.',
+    'Pool deck anti-skid tile edge grouting needs repair near shallow ladder.'
+  ],
+  'Gym / Clubhouse Equipment Maintenance': [
+    'Treadmill #2 belt slips under load and display console shows incline calibration warning.',
+    'Clubhouse multi-purpose hall AC vents and indoor table tennis lighting check needed.'
+  ],
+  'Appliance Repair': [
+    'Front-load washing machine vibrates excessively during high-speed spin cycle and flashes error code.',
+    'Double-door refrigerator freezer section is frosting heavily while lower compartment is not cooling.'
+  ],
+  'Moving and Relocation': [
+    'Service lift padding and weekend gate pass slot booking needed for household furniture move-in.',
+    'Goods vehicle dock clearance and packing crate disposal coordination requested.'
+  ],
+  'Property Leasing / Real Estate Services': [
+    'Tenant move-in inspection checklist and utility meter reading verification requested for apartment handover.',
+    'Lease renewal police verification and society NOC documentation assistance needed.'
+  ],
+  Other: [
+    'Curtain rod bracket came loose from ceiling in living room; needs re-anchoring with heavy-duty plugs.',
+    'General maintenance assistance required; details attached for technician inspection.'
   ]
 };
 
@@ -117,6 +158,25 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     preferredTimeSlot: TIME_SLOTS[0],
     instructions: ''
   });
+
+  const [serviceCategories, setServiceCategories] = useState(DEFAULT_SERVICE_CATEGORIES);
+
+  useEffect(() => {
+    let cancelled = false;
+    residentApi.getServiceCategories('Active')
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        const names = rows
+          .slice()
+          .sort((a, b) => Number(a.id || 999) - Number(b.id || 999))
+          .map((c) => c.name || c.category)
+          .filter(Boolean);
+        if (names.length > 0) setServiceCategories(names);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const [photos, setPhotos] = useState([]);
   const [previewPhoto, setPreviewPhoto] = useState(null);
@@ -225,6 +285,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
 
       const res = await addServiceRequest(ticketPayload, currentUser);
       const ticketId = res?.ticket?.publicId || res?.ticket?.id || res?.ticket?.serviceRequestId || '';
+      const routedAgencyName = res?.ticket?.assignedAgency?.agencyName;
 
       try {
         confetti({
@@ -239,8 +300,8 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
       addToast({
         title: isCommon ? 'Sent to RWA for Approval' : 'Service Request Created!',
         message: isCommon
-          ? `Common Area ticket ${ticketId} was sent to RWA. You will receive a Thank You notification once completed.`
-          : `Ticket ${ticketId} has been submitted to estate desk.`,
+          ? `Common Area ticket ${ticketId} was sent to RWA${routedAgencyName ? ` (pre-routed for ${routedAgencyName})` : ''}. You will receive a Thank You notification once completed.`
+          : `Ticket ${ticketId} routed${routedAgencyName ? ` to ${routedAgencyName}` : ' to estate agency'}.`,
         type: 'success'
       });
 
@@ -334,7 +395,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
                 onChange={handleChange}
                 className="w-full px-3.5 py-2 glass-input rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white focus:outline-none"
               >
-                {SERVICE_CATEGORIES.map((cat) => (
+                {serviceCategories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>

@@ -8,7 +8,7 @@ const DEFAULT_DECISION_NOTES = {
  * Immediately records a visitor gate decision and displays a toast notification
  * without opening a confirmation popup.
  */
-export function submitVisitorDecision({
+export async function submitVisitorDecision({
   visitor,
   decision,
   currentUser,
@@ -17,18 +17,18 @@ export function submitVisitorDecision({
 }) {
   if (!visitor || !decision) return;
   const note = DEFAULT_DECISION_NOTES[decision] || '';
-  const res = decideVisitor(visitor.id, decision, note, currentUser);
+  const res = await decideVisitor(visitor.id, decision, note, currentUser);
 
   addToast({
-    title: res.success
+    title: res?.success
       ? decision === 'Approved'
         ? 'Visitor Approved'
         : decision === 'Rejected'
         ? 'Visitor Rejected'
         : 'Decision Recorded'
       : 'Cannot Process Request',
-    message: res.message,
-    type: res.success ? (decision === 'Rejected' ? 'info' : 'success') : 'error'
+    message: res?.message || (res?.success ? 'Decision updated.' : 'Failed to update visitor decision.'),
+    type: res?.success ? (decision === 'Rejected' ? 'info' : 'success') : 'error'
   });
 }
 

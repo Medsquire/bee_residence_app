@@ -464,6 +464,11 @@ export const residentApi = {
     });
   },
 
+  async getServiceCategories(status = 'Active') {
+    const q = status ? `?status=${encodeURIComponent(status)}` : '';
+    return webRequest(`/api/Settings/categories${q}`, { method: 'GET', auth: false });
+  },
+
   async getAmenities(communityId) {
     const q = communityId ? `?communityId=${encodeURIComponent(communityId)}` : '';
     return webRequest(`/api/Community/amenities${q}`, { method: 'GET' });

@@ -59,7 +59,7 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
@@ -69,7 +69,15 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
 
     setSubmitting(true);
     try {
-      const newPass = createPreApprovedPass(formData, currentUser);
+      const newPass = await createPreApprovedPass(formData, currentUser);
+      if (!newPass?.success) {
+        addToast({
+          title: 'Error Generating Pass',
+          message: newPass?.error || 'Could not create pass. Please try again.',
+          type: 'error'
+        });
+        return;
+      }
 
       try {
         confetti({
@@ -81,7 +89,7 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
 
       addToast({
         title: 'Visitor Pass Created!',
-        message: `Pass generated for ${newPass.guestName} with OTP: ${newPass.otp}`,
+        message: `Pass ${newPass.id} generated for ${newPass.guestName} with OTP: ${newPass.otp}`,
         type: 'success'
       });
 
@@ -96,7 +104,7 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
     } catch (err) {
       addToast({
         title: 'Error Generating Pass',
-        message: 'Could not create pass. Please try again.',
+        message: err?.message || 'Could not create pass. Please try again.',
         type: 'error'
       });
     } finally {

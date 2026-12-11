@@ -18,12 +18,39 @@ import {
   Snowflake,
   Building2,
   Waves,
-  Camera
+  Camera,
+  ShieldCheck,
+  Flame,
+  Trees,
+  Dumbbell
 } from 'lucide-react';
 
 const CATEGORY_ICONS = {
-  'Apartment Issues': Building2,
+  'Housekeeping and Cleaning': Sparkles,
+  'Security Services': ShieldCheck,
+  'Facility Management': Building2,
+  'Electrical Maintenance': Zap,
   Plumbing: Droplets,
+  'HVAC / Air Conditioning': Wind,
+  'Fire Safety and Fire Protection Systems': Flame,
+  'Lift / Elevator Maintenance': Building2,
+  'DG Set / Generator Maintenance': Zap,
+  'STP / WTP / Water Treatment': Waves,
+  'Landscaping and Gardening': Trees,
+  'Pest Control': Bug,
+  'Civil Works and Carpentry': Hammer,
+  'Painting and Waterproofing': Paintbrush,
+  'IT, Networking and CCTV': Wifi,
+  'Access Control and Intercom': ShieldCheck,
+  'Waste Management': Sparkles,
+  'Swimming Pool Maintenance': Waves,
+  'Gym / Clubhouse Equipment Maintenance': Dumbbell,
+  'Appliance Repair': Snowflake,
+  'Moving and Relocation': Building2,
+  'Property Leasing / Real Estate Services': Building2,
+  Other: Wrench,
+  // Legacy aliases
+  'Apartment Issues': Building2,
   'Electrical Repairs': Zap,
   'Water Pump and Motor': Waves,
   Cleaning: Sparkles,
@@ -34,7 +61,6 @@ const CATEGORY_ICONS = {
   'Wi-Fi and Internet': Wifi,
   Carpentry: Hammer,
   Painting: Paintbrush,
-  'Pest Control': Bug,
   Refrigerator: Snowflake,
   'Other Maintenance': Wrench
 };

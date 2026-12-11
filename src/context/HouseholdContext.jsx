@@ -6,6 +6,24 @@ import { generateTicketId, generateId, generateOtp } from '../utils/formatters';
 
 // Storage key for local-only state (service requests, visitors, gate passes backed by API are always fresh)
 const STORAGE_KEY = 'bee_residence_household_store_v2';
+const PASS_SECRET_CACHE_KEY = 'bee_residence_pass_secrets_v1';
+
+function readPassSecrets() {
+  try {
+    return JSON.parse(localStorage.getItem(PASS_SECRET_CACHE_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function savePassSecret(passId, secretObj) {
+  if (!passId || !secretObj) return;
+  try {
+    const existing = readPassSecrets();
+    existing[passId] = secretObj;
+    localStorage.setItem(PASS_SECRET_CACHE_KEY, JSON.stringify(existing));
+  } catch { /* ignore */ }
+}
 
 const HouseholdContext = createContext(null);
 
@@ -35,6 +53,7 @@ export function HouseholdProvider({ children }) {
       setData((prev) => ({
         ...prev,
         household: {
+          propertyId: currentUser.propertyId || prev.household?.propertyId || '',
           apartmentName: currentUser.propertyName || currentUser.apartmentName || prev.household?.apartmentName || '',
           tower: currentUser.tower || currentUser.blockName || prev.household?.tower || '',
           flatNumber: currentUser.flatNumber || prev.household?.flatNumber || '',
@@ -85,9 +104,10 @@ export function HouseholdProvider({ children }) {
     setIsLoadingBackend(true);
     try {
       const hasToken = Boolean(residentApi.getAccessToken());
-      const [srRes, gpRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes] = await Promise.allSettled([
+      const [srRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes] = await Promise.allSettled([
         hasToken ? residentApi.getServiceRequests() : Promise.resolve(null),
         hasToken ? residentApi.getGatePasses() : Promise.resolve(null),
+        hasToken ? residentApi.getGatePassRequests() : Promise.resolve(null),
         residentApi.getAmenities(),
         residentApi.getAmenityBookings(),
         residentApi.getAnnouncements(),
@@ -165,14 +185,77 @@ export function HouseholdProvider({ children }) {
 
       if (gpRes.status === 'fulfilled' && gpRes.value) {
         const payload = gpRes.value;
-        const passes = Array.isArray(payload?.data?.items)
+        const rawPasses = Array.isArray(payload?.data?.items)
           ? payload.data.items
           : Array.isArray(payload?.data)
             ? payload.data
             : Array.isArray(payload)
               ? payload
               : [];
-        setPreApprovedPasses(passes);
+        const secretCache = readPassSecrets();
+        const statusNorm = { ACTIVE: 'Active', USED: 'Used', REVOKED: 'Cancelled', EXPIRED: 'Expired' };
+        const normalizedPasses = rawPasses.map((p) => {
+          const id = p.publicId || p.id || p._id;
+          const cached = secretCache[id] || {};
+          const expectedDate = p.validFrom ? String(p.validFrom).slice(0, 10) : '';
+          return {
+            ...p,
+            id,
+            guestName: p.visitor?.name || p.guestName || 'Visitor',
+            guestPhone: p.visitor?.phoneSnapshot || p.guestPhone || '',
+            category: p.passType === 'DELIVERY' ? 'Courier / Delivery' : p.passType === 'CONTRACTOR' ? 'Contractor / Interior' : (p.visitor?.purpose || 'Guest / Family'),
+            purpose: p.visitor?.purpose || '',
+            vehicleNumber: p.visitor?.vehicleNumber || '',
+            expectedDate,
+            expectedTime: '',
+            otp: cached.otp || p.otp || '—',
+            token: cached.token || p.token || '',
+            qrPayload: cached.qrPayload || p.qrPayload || cached.token || id,
+            status: statusNorm[String(p.status || 'ACTIVE').toUpperCase()] || 'Active'
+          };
+        });
+        setPreApprovedPasses(normalizedPasses);
+      }
+
+      let normalizedVisitors = null;
+      if (gpReqRes.status === 'fulfilled' && gpReqRes.value) {
+        const reqPayload = gpReqRes.value;
+        const rawReqs = Array.isArray(reqPayload?.data?.items)
+          ? reqReqRes.data.items
+          : Array.isArray(reqPayload?.data)
+            ? reqPayload.data
+            : Array.isArray(reqPayload)
+              ? reqPayload
+              : [];
+        normalizedVisitors = rawReqs
+          .filter((r) => r.requestType === 'SECURITY_ARRIVAL' || r.source?.application === 'SECURITY')
+          .map((r) => {
+            const linkedPass = r.issuedPassId && typeof r.issuedPassId === 'object' ? r.issuedPassId : null;
+            const rawStatus = String(r.status || 'PENDING_APPROVAL').toUpperCase();
+            let uiStatus = 'Pending';
+            if (rawStatus === 'REJECTED') uiStatus = 'Rejected';
+            else if (linkedPass?.checkedOutAt || linkedPass?.status === 'USED') uiStatus = 'Completed';
+            else if (rawStatus === 'APPROVED' || rawStatus === 'ISSUED') uiStatus = 'Approved';
+            return {
+              id: r.publicId || r._id,
+              accessRequestId: r.publicId || r._id,
+              passPublicId: linkedPass?.publicId || '',
+              name: r.visitor?.name || 'Visitor',
+              phone: r.visitor?.phone || '',
+              company: r.visitor?.organization || '',
+              category: r.visitor?.category === 'DELIVERY' ? 'Courier' : 'Friends',
+              purpose: r.visitor?.purpose || 'Visitor Arrival',
+              vehicleNumber: r.visitor?.vehicleNumber || '',
+              photo: r.visitor?.photoUrl || '',
+              propertyId: r.propertyId,
+              apartmentName: r.apartmentName || '',
+              flatNumber: r.flatNumber || '',
+              gate: r.accessGate || 'Main Gate',
+              arrivedAt: r.createdAt || new Date().toISOString(),
+              status: uiStatus,
+              decisionBy: r.approval?.approverId || ''
+            };
+          });
       }
 
       const extractArr = (res) => {
@@ -224,9 +307,10 @@ export function HouseholdProvider({ children }) {
           : 'Community'
       })) : null;
 
-      if (am || normalizedBookings || an || normalizedNotifications || normalizedVehicles || normalizedPets) {
+      if (normalizedVisitors || am || normalizedBookings || an || normalizedNotifications || normalizedVehicles || normalizedPets) {
         setData((prev) => ({
           ...prev,
+          ...(normalizedVisitors ? { visitors: normalizedVisitors } : {}),
           ...(am ? { amenities: am } : {}),
           ...(normalizedBookings ? { amenityBookings: normalizedBookings } : {}),
           ...(an ? { announcements: an } : {}),
@@ -243,7 +327,12 @@ export function HouseholdProvider({ children }) {
 
   useEffect(() => {
     refreshBackendData();
-  }, [refreshBackendData]);
+    if (!residentApi.getAccessToken()) return undefined;
+    const timer = setInterval(() => {
+      refreshBackendData();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [refreshBackendData, currentUser]);
 
   // ── Visitor decisions (backed by live REST security-decision API) ───────
   const decideVisitor = useCallback(async (visitorId, decision, note = '', user) => {
@@ -259,8 +348,12 @@ export function HouseholdProvider({ children }) {
     }
 
     const requestId = visitor.accessRequestId || visitor.id;
+    const apiDecision =
+      decision === 'REJECT' || String(decision).toLowerCase().includes('reject')
+        ? 'REJECT'
+        : 'APPROVE';
     try {
-      await residentApi.decideAccessRequest(requestId, decision);
+      await residentApi.decideAccessRequest(requestId, apiDecision);
       await refreshBackendData();
       logActivity(
         user?.name || 'Resident',
@@ -334,13 +427,62 @@ export function HouseholdProvider({ children }) {
   // ── Gate passes (backed by API) ─────────────────────────────────────────
   const createPassRequest = useCallback(async (passData) => {
     try {
-      const result = await residentApi.createGatePassRequest(passData);
+      const hh = dataRef.current.household || {};
+      const cat = String(passData.category || 'Guest / Family');
+      const requestType = cat.toLowerCase().includes('delivery') || cat.toLowerCase().includes('courier')
+        ? 'DELIVERY'
+        : cat.toLowerCase().includes('contractor')
+          ? 'CONTRACTOR'
+          : 'RESIDENT_GUEST';
+      const expectedDate = passData.expectedDate || new Date().toISOString().slice(0, 10);
+      const validFrom = new Date(`${expectedDate}T00:00:00`).toISOString();
+      const validUntil = new Date(`${expectedDate}T23:59:59`).toISOString();
+
+      const requestBody = passData.visitor
+        ? passData
+        : {
+            requestType,
+            propertyId: String(hh.propertyId || currentUser?.propertyId || '6'),
+            householdId: hh.householdId || currentUser?.householdId || undefined,
+            flatNumber: hh.flatNumber || currentUser?.flatNumber || '101',
+            visitor: {
+              name: passData.guestName || 'Guest',
+              phone: passData.guestPhone || '',
+              vehicleNumber: passData.vehicleNumber || '',
+              purpose: cat
+            },
+            validFrom,
+            validUntil,
+            accessGate: 'Main Gate'
+          };
+
+      const result = await residentApi.createGatePassRequest(requestBody);
+      const resData = result?.data ?? result ?? {};
+      const issued = resData.issuedPass || resData;
+      const passId = issued?.publicId || issued?.id || generateId('GP');
+      const qrPayload = issued?.qrPayload || (issued?.token ? JSON.stringify({ passId, token: issued.token, otp: issued.otp }) : passId);
+      if (issued?.otp || issued?.token) {
+        savePassSecret(passId, {
+          otp: issued.otp || '',
+          token: issued.token || '',
+          qrPayload
+        });
+      }
       await refreshBackendData();
-      return { success: true, pass: result?.data ?? result };
+      return {
+        success: true,
+        id: passId,
+        guestName: passData.guestName || issued?.visitor?.name || 'Guest',
+        otp: issued?.otp || '',
+        token: issued?.token || '',
+        qrPayload,
+        status: 'Active',
+        pass: issued
+      };
     } catch (err) {
       return { success: false, error: err?.message };
     }
-  }, [refreshBackendData]);
+  }, [currentUser, refreshBackendData]);
 
   const revokePass = useCallback(async (passId) => {
     try {

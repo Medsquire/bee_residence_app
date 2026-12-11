@@ -15,7 +15,7 @@ import {
 
 export default function PassTicketModal({ pass, isOpen, onClose }) {
   const [copied, setCopied] = useState(false);
-  const { markPassUsed, cancelPass } = useHousehold();
+  const { markPassUsed, cancelPass, household } = useHousehold();
   const { addToast } = useToast();
 
   if (!pass) return null;
@@ -159,7 +159,9 @@ export default function PassTicketModal({ pass, isOpen, onClose }) {
               <span className="text-[10px] text-black/60 dark:text-slate-400 block font-medium uppercase tracking-wide">
                 Destination
               </span>
-              <span className="font-medium text-black dark:text-white">Tower A, Flat 1204</span>
+              <span className="font-medium text-black dark:text-white">
+                {pass.apartmentName || household?.apartmentName || 'Bee Property'} • Flat {pass.flatNumber || household?.flatNumber || '101'}
+              </span>
             </div>
             <div className="px-2.5 py-1.5 rounded-xl bg-white/50 dark:bg-slate-900/40 border border-white/75 dark:border-slate-700/60">
               <span className="text-[10px] text-black/60 dark:text-slate-400 block font-medium uppercase tracking-wide">
