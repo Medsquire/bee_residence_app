@@ -82,48 +82,21 @@ const SUMMARY_CARDS = [
   }
 ];
 
-const DEFAULT_CATEGORIES = [
-  'All Categories',
-  'Housekeeping and Cleaning',
-  'Security Services',
-  'Facility Management',
-  'Electrical Maintenance',
-  'Plumbing',
-  'HVAC / Air Conditioning',
-  'Fire Safety and Fire Protection Systems',
-  'Lift / Elevator Maintenance',
-  'DG Set / Generator Maintenance',
-  'STP / WTP / Water Treatment',
-  'Landscaping and Gardening',
-  'Pest Control',
-  'Civil Works and Carpentry',
-  'Painting and Waterproofing',
-  'IT, Networking and CCTV',
-  'Access Control and Intercom',
-  'Waste Management',
-  'Swimming Pool Maintenance',
-  'Gym / Clubhouse Equipment Maintenance',
-  'Appliance Repair',
-  'Moving and Relocation',
-  'Property Leasing / Real Estate Services',
-  'Other'
-];
-
 export default function ServicesPage() {
   const { serviceRequests, activeServicesCount } = useHousehold();
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState(['All Categories']);
 
   useEffect(() => {
     let cancelled = false;
-    residentApi.getServiceCategories('Active')
+    residentApi.getIssueCategories('Active')
       .then((res) => {
         if (cancelled) return;
         const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-        const names = rows
-          .slice()
-          .sort((a, b) => Number(a.id || 999) - Number(b.id || 999))
-          .map((c) => c.name || c.category)
-          .filter(Boolean);
+        const names = rows.flatMap((main) =>
+          (Array.isArray(main.subCategories) ? main.subCategories : [])
+            .map((s) => s.name)
+            .filter(Boolean)
+        );
         if (names.length > 0) setCategories(['All Categories', ...names]);
       })
       .catch(() => {});
