@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
 import residentApi from '../../services/residentApi';
-import { Camera, Sparkles, X, Plus } from 'lucide-react';
+import { Camera, Sparkles, X, Plus, MapPin } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 const AI_SAMPLE_DESCRIPTIONS = {
@@ -136,8 +136,14 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
 
   const today = new Date().toISOString().split('T')[0];
 
+  const defaultApartment = currentUser?.apartmentName || '';
+  const defaultTower = currentUser?.tower || currentUser?.blockName || '';
+
   const [formData, setFormData] = useState({
     complaintScope: 'INDIVIDUAL_UNIT',
+    commonAreaType: 'APARTMENT',
+    apartmentName: defaultApartment,
+    towerName: defaultTower,
     placeName: '',
     category: '',
     title: '',
@@ -148,9 +154,10 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     instructions: ''
   });
 
-  const [issueCategories, setIssueCategories] = useState([]);
+  const [serviceCategories, setServiceCategories] = useState(DEFAULT_SERVICE_CATEGORIES);
 
   useEffect(() => {
+    if (!isOpen && liveProperties.length > 0) return;
     let cancelled = false;
     residentApi.getIssueCategories('Active')
       .then((res) => {
@@ -159,27 +166,40 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
         if (rows.length > 0) setIssueCategories(rows);
       })
       .catch(() => {});
+
+    residentApi.getProperties()
+      .then(async (res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.data?.items)
+          ? res.data.items
+          : Array.isArray(res?.data)
+            ? res.data
+            : Array.isArray(res)
+              ? res
+              : [];
+        const active = list.filter((p) => String(p?.status || '').toLowerCase() !== 'draft');
+        const detailed = await Promise.all(
+          active.map(async (p) => {
+            try {
+              const blkRes = await residentApi.getPropertyBlocks(p.id);
+              const blocks = Array.isArray(blkRes?.data)
+                ? blkRes.data
+                : Array.isArray(blkRes)
+                  ? blkRes
+                  : [];
+              return { ...p, blocks };
+            } catch {
+              return p;
+            }
+          })
+        );
+        if (!cancelled && detailed.length > 0) {
+          setLiveProperties(detailed);
+        }
+      })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, []);
-
-  const activeMainCategory = React.useMemo(() => {
-    const isCommon = formData.complaintScope === 'Common Area';
-    return issueCategories.find((c) => {
-      const name = String(c.name || '').toLowerCase();
-      return isCommon ? name.includes('rwa') : name.includes('resident');
-    }) || issueCategories[0] || null;
-  }, [issueCategories, formData.complaintScope]);
-
-  const serviceCategories = React.useMemo(() => {
-    const subs = Array.isArray(activeMainCategory?.subCategories) ? activeMainCategory.subCategories : [];
-    return subs.map((s) => s.name).filter(Boolean);
-  }, [activeMainCategory]);
-
-  useEffect(() => {
-    if (serviceCategories.length > 0 && !serviceCategories.includes(formData.category)) {
-      setFormData((prev) => ({ ...prev, category: serviceCategories[0] }));
-    }
-  }, [serviceCategories, formData.category]);
 
   const [photos, setPhotos] = useState([]);
   const [previewPhoto, setPreviewPhoto] = useState(null);
@@ -254,6 +274,20 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
 
   const validate = () => {
     const newErrors = {};
+    if (formData.complaintScope === 'Common Area') {
+      if (formData.commonAreaType === 'OUTSIDE') {
+        if (!formData.placeName.trim()) {
+          newErrors.placeName = 'Please enter the outside area place (e.g. Park, Swimming Pool).';
+        }
+      } else {
+        if (!formData.apartmentName.trim()) {
+          newErrors.apartmentName = 'Please select or enter the apartment name.';
+        }
+        if (!formData.towerName.trim()) {
+          newErrors.towerName = 'Please select or enter the tower name.';
+        }
+      }
+    }
     if (!formData.description.trim()) {
       newErrors.description = 'Please describe the problem in detail or use AI Auto-Fill.';
     }
@@ -275,12 +309,15 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
 
     try {
       const isCommon = formData.complaintScope === 'Common Area';
+      const isOutsideCommon = isCommon && formData.commonAreaType === 'OUTSIDE';
       const derivedTitle = formData.description.trim()
         ? formData.description.trim().split(/[.\n]/)[0].slice(0, 50)
         : `${formData.category} Service Request`;
 
       const ticketPayload = {
         ...formData,
+        apartmentName: isOutsideCommon ? 'Outside Area' : formData.apartmentName,
+        towerName: isOutsideCommon ? '' : formData.towerName,
         requiresApproval: isCommon,
         title: derivedTitle,
         photos
@@ -310,6 +347,9 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
 
       setFormData({
         complaintScope: 'INDIVIDUAL_UNIT',
+        commonAreaType: 'APARTMENT',
+        apartmentName: propertyNames[0] || defaultApartment,
+        towerName: getTowersForApartment(propertyNames[0] || defaultApartment)[0] || defaultTower,
         placeName: '',
         category: serviceCategories[0] || '',
         title: '',
@@ -370,15 +410,175 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
               })}
             </div>
             {formData.complaintScope === 'Common Area' && (
-              <div className="mt-2 space-y-1.5">
-                <input
-                  type="text"
-                  name="placeName"
-                  value={formData.placeName}
-                  onChange={handleChange}
-                  placeholder="Common area location (e.g. Main Lobby, Lift #2, Clubhouse, Parking)"
-                  className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
-                />
+              <div className="mt-2.5 space-y-2.5 p-3 rounded-xl bg-blue-50/50 dark:bg-slate-800/60 border border-blue-200/70 dark:border-slate-700">
+                <div>
+                  <label className="block text-[11px] font-medium text-black/80 dark:text-slate-200 mb-1">
+                    Common Area Location <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'APARTMENT', label: 'Apartment & Tower' },
+                      { value: 'OUTSIDE', label: 'Outside Area (Park, Pool, etc.)' }
+                    ].map((opt) => {
+                      const active = (formData.commonAreaType || 'APARTMENT') === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setFormData((prev) => ({ ...prev, commonAreaType: opt.value }));
+                            setErrors((prev) => ({ ...prev, placeName: null, apartmentName: null, towerName: null }));
+                          }}
+                          className={`px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                              : 'glass-input text-black/80 dark:text-white/80 border-blue-200/70 dark:border-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {(formData.commonAreaType || 'APARTMENT') === 'APARTMENT' ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-black/80 dark:text-slate-200 mb-1">
+                          Apartment Name <span className="text-rose-500">*</span>
+                        </label>
+                        {propertyNames.length > 0 ? (
+                          <select
+                            name="apartmentName"
+                            value={formData.apartmentName}
+                            onChange={(e) => {
+                              const nextApt = e.target.value;
+                              const tows = getTowersForApartment(nextApt);
+                              setFormData((prev) => ({
+                                ...prev,
+                                apartmentName: nextApt,
+                                towerName: tows[0] || ''
+                              }));
+                              setErrors((prev) => ({ ...prev, apartmentName: null, towerName: null }));
+                            }}
+                            className="w-full px-3 py-2 glass-input rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white focus:outline-none"
+                          >
+                            {propertyNames.map((apt) => (
+                              <option key={apt} value={apt}>
+                                {apt}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            name="apartmentName"
+                            value={formData.apartmentName}
+                            onChange={handleChange}
+                            placeholder="Enter apartment name"
+                            className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                          />
+                        )}
+                        {errors.apartmentName && (
+                          <p className="text-[11px] text-rose-500 mt-0.5">{errors.apartmentName}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-black/80 dark:text-slate-200 mb-1">
+                          Tower Name <span className="text-rose-500">*</span>
+                        </label>
+                        {(() => {
+                          const towers = getTowersForApartment(formData.apartmentName);
+                          if (towers.length > 0) {
+                            return (
+                              <select
+                                name="towerName"
+                                value={formData.towerName}
+                                onChange={handleChange}
+                                className="w-full px-3 py-2 glass-input rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white focus:outline-none"
+                              >
+                                {towers.map((t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          }
+                          return (
+                            <input
+                              type="text"
+                              name="towerName"
+                              value={formData.towerName}
+                              onChange={handleChange}
+                              placeholder="e.g. Tower A, Block B"
+                              className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                            />
+                          );
+                        })()}
+                        {errors.towerName && (
+                          <p className="text-[11px] text-rose-500 mt-0.5">{errors.towerName}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        name="placeName"
+                        value={formData.placeName}
+                        onChange={handleChange}
+                        placeholder="Common spot inside apartment/tower (optional, e.g. Lobby, 3rd Floor Corridor, Lift)"
+                        className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-black/80 dark:text-slate-200 mb-1">
+                        Outside Area / Place <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          name="placeName"
+                          value={formData.placeName}
+                          onChange={handleChange}
+                          placeholder="e.g. Park, Swimming Pool, Clubhouse, Main Gate, Parking"
+                          className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                        />
+                      </div>
+                      {errors.placeName && (
+                        <p className="text-[11px] text-rose-500 mt-0.5">{errors.placeName}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Park', 'Swimming Pool', 'Clubhouse', 'Main Gate', 'Parking', 'Garden', 'Play Area'].map((place) => (
+                        <button
+                          key={place}
+                          type="button"
+                          onClick={() => {
+                            setFormData((prev) => ({ ...prev, placeName: place }));
+                            if (errors.placeName) setErrors((prev) => ({ ...prev, placeName: null }));
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer transition-all ${
+                            formData.placeName === place
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white/75 dark:bg-slate-900/60 text-black/75 dark:text-slate-300 border-blue-200/70 dark:border-slate-700'
+                          }`}
+                        >
+                          <MapPin className="w-2.5 h-2.5" />
+                          <span>{place}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-blue-700 dark:text-sky-300">
                   Common Area requests go to RWA for approval first. You will receive a Thank You notification once the work is closed.
                 </p>

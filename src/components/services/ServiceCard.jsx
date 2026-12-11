@@ -22,7 +22,8 @@ import {
   ShieldCheck,
   Flame,
   Trees,
-  Dumbbell
+  Dumbbell,
+  MapPin
 } from 'lucide-react';
 
 const CATEGORY_ICONS = {
@@ -139,6 +140,16 @@ export default function ServiceCard({ ticket, onInspect }) {
                 <Badge variant="primary" size="sm">
                   Common Area
                 </Badge>
+              )}
+              {ticket.complaintScope === 'Common Area' && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50/90 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700 text-[10px] font-medium text-blue-800 dark:text-sky-200">
+                  <MapPin className="w-2.5 h-2.5 shrink-0" />
+                  <span>
+                    {ticket.commonAreaType === 'OUTSIDE' || !ticket.apartmentName || ticket.apartmentName === 'Outside Area' || ticket.apartmentName === 'Common Area'
+                      ? `Outside Area${ticket.placeName ? ` · ${ticket.placeName}` : ''}`
+                      : `${ticket.apartmentName}${ticket.tower ? ` · ${ticket.tower}` : ''}${ticket.placeName ? ` · ${ticket.placeName}` : ''}`}
+                  </span>
+                </span>
               )}
               <span className="text-black/35 dark:text-slate-500">•</span>
               <span className="font-mono font-medium text-black/65 dark:text-slate-300">
