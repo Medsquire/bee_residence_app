@@ -480,8 +480,11 @@ export const residentApi = {
     return webRequest(`/api/Settings/issue-categories${q}`, { method: 'GET', auth: false });
   },
 
-  async getAmenities(communityId) {
-    const q = communityId ? `?communityId=${encodeURIComponent(communityId)}` : '';
+  async getAmenities(communityId, propertyId) {
+    const params = new URLSearchParams();
+    if (communityId) params.set('communityId', communityId);
+    if (propertyId) params.set('propertyId', propertyId);
+    const q = params.toString() ? `?${params.toString()}` : '';
     return webRequest(`/api/Community/amenities${q}`, { method: 'GET' });
   },
 

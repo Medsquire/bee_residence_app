@@ -81,7 +81,10 @@ export default function ClubAccessPage() {
         badge={
           <div className="flex items-center gap-1.5 flex-wrap">
             <Badge variant="primary" size="md">
-              {amenityBookings.length} Total
+              {amenities.length} Available
+            </Badge>
+            <Badge variant="info" size="md">
+              {amenityBookings.length} Bookings
             </Badge>
             {pendingBookings.length > 0 && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 shadow-xs">

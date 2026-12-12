@@ -34,6 +34,7 @@ export function HouseholdProvider({ children }) {
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
   const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
+  const seenVisitorRingsRef = useRef({});
 
   // Hydrated strictly from live backend APIs
   const [data, setData] = useState({
@@ -125,8 +126,8 @@ export function HouseholdProvider({ children }) {
         hasToken ? residentApi.getServiceRequests() : Promise.resolve(null),
         hasToken ? residentApi.getGatePasses() : Promise.resolve(null),
         hasToken ? residentApi.getGatePassRequests() : Promise.resolve(null),
-        residentApi.getAmenities(),
-        residentApi.getAmenityBookings(),
+        residentApi.getAmenities(undefined, activePropertyId || undefined),
+        residentApi.getAmenityBookings(activePropertyId || undefined),
         residentApi.getAnnouncements(),
         residentApi.getNotifications(),
         residentApi.getVehicles(),
@@ -318,9 +319,58 @@ export function HouseholdProvider({ children }) {
               gate: r.accessGate || 'Main Gate',
               arrivedAt: r.createdAt || new Date().toISOString(),
               status: uiStatus,
-              decisionBy: r.approval?.approverId || ''
+              decisionBy: r.approval?.approverId || '',
+              ringCount: Number(r.ringCount || 0),
+              lastRingAt: r.lastRingAt || null
             };
           });
+
+        // Notify & chime when Security rings the residence app for a pending visitor
+        const ringNotifs = [];
+        const hasBaseline = Object.keys(seenVisitorRingsRef.current).length > 0;
+        normalizedVisitors.forEach((v) => {
+          const prevCount = seenVisitorRingsRef.current[v.id] ?? 0;
+          if (v.status === 'Pending' && v.ringCount > prevCount && (hasBaseline || v.lastRingAt)) {
+            ringNotifs.push({
+              id: `ring-${v.id}-${v.ringCount}`,
+              title: `Security Gate Ring — ${v.name}`,
+              message: `${v.name} is waiting at ${v.gate}. Please approve or call security.`,
+              category: 'Visitors',
+              link: '/visitors',
+              timestamp: v.lastRingAt || new Date().toISOString(),
+              isRead: false
+            });
+          }
+          seenVisitorRingsRef.current[v.id] = v.ringCount;
+        });
+        if (ringNotifs.length > 0) {
+          if (typeof window !== 'undefined') {
+            try {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(784, ctx.currentTime);
+                osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.16);
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.42);
+              }
+            } catch { /* ignore audio policy errors */ }
+          }
+          setData((prev) => {
+            const existing = new Set((prev.notifications || []).map((n) => n.id));
+            const fresh = ringNotifs.filter((n) => !existing.has(n.id));
+            return fresh.length > 0
+              ? { ...prev, notifications: [...fresh, ...(prev.notifications || [])] }
+              : prev;
+          });
+        }
       }
 
       const extractArr = (res) => {
@@ -331,7 +381,41 @@ export function HouseholdProvider({ children }) {
         return null;
       };
 
-      const am = extractArr(amenitiesRes);
+      const rawAm = extractArr(amenitiesRes);
+      const effectivePropId = liveMe?.propertyId || activePropertyId || '';
+      const propAm =
+        effectivePropId && String(effectivePropId) !== String(activePropertyId || '')
+          ? await residentApi.getAmenities(undefined, effectivePropId).then((p) => (Array.isArray(p?.data) ? p.data : Array.isArray(p) ? p : null)).catch(() => null)
+          : null;
+      const amSource = propAm || rawAm;
+      const am = amSource
+        ? amSource.map((a) => {
+            let parsedSlots = [];
+            if (Array.isArray(a.slots) && a.slots.length > 0) {
+              parsedSlots = a.slots;
+            } else if (a.slotsJson) {
+              try {
+                const parsed = JSON.parse(a.slotsJson);
+                if (Array.isArray(parsed)) parsedSlots = parsed;
+              } catch { /* ignore invalid slots json */ }
+            }
+            if (parsedSlots.length === 0) {
+              parsedSlots = ['07:00 AM - 09:00 AM', '05:00 PM - 07:00 PM'];
+            }
+            const aptFallback = liveMe?.apartmentName || currentUser?.apartmentName || 'Clubhouse';
+            return {
+              ...a,
+              description: a.description || a.desc || `${a.name} facility available for residents.`,
+              location: a.location || `${a.propertyName || aptFallback}`,
+              capacity: a.capacity || 'Up to 25 guests',
+              timings: a.timings || '06:00 AM - 10:00 PM',
+              rate: a.rate || 'Complimentary',
+              image: a.image || a.imageUrl || '',
+              slots: parsedSlots,
+              status: a.status || 'Available'
+            };
+          })
+        : null;
       const bk = extractArr(bookingsRes);
       const an = extractArr(announcementsRes);
       const nt = extractArr(notificationsRes);
