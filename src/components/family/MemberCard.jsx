@@ -30,12 +30,12 @@ export default function MemberCard({ member, onEdit }) {
 
   const isCurrentActive = currentUser?.id === member.id;
 
-  const handleDelete = () => {
-    const res = removeFamilyMember(member.id, currentUser);
-    if (!res.success) {
+  const handleDelete = async () => {
+    const res = await removeFamilyMember(member.id, currentUser);
+    if (!res?.success) {
       addToast({
         title: 'Cannot Remove',
-        message: res.error,
+        message: res?.error || 'Failed to remove member.',
         type: 'error'
       });
       return;

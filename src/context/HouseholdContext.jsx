@@ -28,10 +28,11 @@ function savePassSecret(passId, secretObj) {
 const HouseholdContext = createContext(null);
 
 export function HouseholdProvider({ children }) {
-  const { currentUser } = useAuth();
+  const { currentUser, syncProfile } = useAuth();
   // Backend-backed states (hydrated from API)
   const [serviceRequests, setServiceRequests] = useState([]);
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
+  const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
 
   // Hydrated strictly from live backend APIs
@@ -50,6 +51,11 @@ export function HouseholdProvider({ children }) {
 
   useEffect(() => {
     if (currentUser) {
+      const hhId = currentUser.householdId || '';
+      const resolvedFlatId =
+        currentUser.flatId ||
+        (String(hhId).startsWith('flat-') ? String(hhId).slice(5) : '') ||
+        '';
       setData((prev) => ({
         ...prev,
         household: {
@@ -57,7 +63,8 @@ export function HouseholdProvider({ children }) {
           apartmentName: currentUser.propertyName || currentUser.apartmentName || prev.household?.apartmentName || '',
           tower: currentUser.tower || currentUser.blockName || prev.household?.tower || '',
           flatNumber: currentUser.flatNumber || prev.household?.flatNumber || '',
-          householdId: currentUser.householdId || prev.household?.householdId || ''
+          flatId: resolvedFlatId || prev.household?.flatId || '',
+          householdId: hhId || prev.household?.householdId || ''
         }
       }));
     }
@@ -104,7 +111,17 @@ export function HouseholdProvider({ children }) {
     setIsLoadingBackend(true);
     try {
       const hasToken = Boolean(residentApi.getAccessToken());
-      const [srRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes] = await Promise.allSettled([
+      const hhState = dataRef.current.household || {};
+      const activePropertyId = currentUser?.propertyId || hhState.propertyId || '';
+      const activeHouseholdId = currentUser?.householdId || hhState.householdId || '';
+      const activeFlatId =
+        currentUser?.flatId ||
+        hhState.flatId ||
+        (String(activeHouseholdId).startsWith('flat-') ? String(activeHouseholdId).slice(5) : '');
+      const activeFlatNumber = currentUser?.flatNumber || hhState.flatNumber || '';
+
+      const [meRes, srRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
+        hasToken ? residentApi.getMe() : Promise.resolve(null),
         hasToken ? residentApi.getServiceRequests() : Promise.resolve(null),
         hasToken ? residentApi.getGatePasses() : Promise.resolve(null),
         hasToken ? residentApi.getGatePassRequests() : Promise.resolve(null),
@@ -113,8 +130,43 @@ export function HouseholdProvider({ children }) {
         residentApi.getAnnouncements(),
         residentApi.getNotifications(),
         residentApi.getVehicles(),
-        residentApi.getPets()
+        residentApi.getPets(),
+        hasToken && activePropertyId
+          ? residentApi.getResidents(activePropertyId, activeFlatId || undefined)
+          : Promise.resolve(null),
+        hasToken && activePropertyId && activeFlatId
+          ? residentApi.getFlatTenancies(activePropertyId, activeFlatId)
+          : Promise.resolve(null)
       ]);
+
+      const liveMe = meRes.status === 'fulfilled' && meRes.value ? meRes.value : currentUser;
+      if (meRes.status === 'fulfilled' && meRes.value) {
+        syncProfile(meRes.value);
+      }
+      const isPrivacyLocked = Boolean(liveMe?.isOwnerPrivacyRestricted);
+
+      if (tenanciesRes.status === 'fulfilled' && tenanciesRes.value) {
+        const tRows = Array.isArray(tenanciesRes.value?.data)
+          ? tenanciesRes.value.data
+          : Array.isArray(tenanciesRes.value)
+            ? tenanciesRes.value
+            : [];
+        setFlatTenancies(tRows);
+      }
+
+      if (isPrivacyLocked) {
+        setServiceRequests([]);
+        setPreApprovedPasses([]);
+        setData((prev) => ({
+          ...prev,
+          visitors: [],
+          vehicles: [],
+          pets: [],
+          members: [],
+          amenityBookings: []
+        }));
+        return;
+      }
 
       if (srRes.status === 'fulfilled' && srRes.value) {
         const payload = srRes.value;
@@ -234,7 +286,7 @@ export function HouseholdProvider({ children }) {
       if (gpReqRes.status === 'fulfilled' && gpReqRes.value) {
         const reqPayload = gpReqRes.value;
         const rawReqs = Array.isArray(reqPayload?.data?.items)
-          ? reqReqRes.data.items
+          ? reqPayload.data.items
           : Array.isArray(reqPayload?.data)
             ? reqPayload.data
             : Array.isArray(reqPayload)
@@ -285,6 +337,39 @@ export function HouseholdProvider({ children }) {
       const nt = extractArr(notificationsRes);
       const vh = extractArr(vehiclesRes);
       const pt = extractArr(petsRes);
+      const rs = extractArr(residentsRes);
+
+      const normalizedMembers = rs
+        ? rs
+            .filter((r) => {
+              if (activeFlatId && String(r.flatId || '') !== String(activeFlatId)) return false;
+              if (!activeFlatId && activeFlatNumber && String(r.flatNumber || '') !== String(activeFlatNumber)) return false;
+              if (liveMe?.isTemporaryOwner && liveMe?.activeTenancyId) {
+                return String(r.tenancyId || '') === String(liveMe.activeTenancyId) || String(r.residentType || '').toLowerCase() === 'tenant';
+              }
+              return !r.tenancyId && String(r.residentType || '').toLowerCase() !== 'tenant';
+            })
+            .map((r) => {
+              const rel = r.residentType || 'Member';
+              const isHeadMember =
+                String(rel).toLowerCase().includes('head') ||
+                String(rel).toLowerCase() === 'owner';
+              return {
+                id: r.id,
+                name: r.fullName || 'Resident',
+                phone: r.phone || '',
+                email: r.email || '',
+                relationship: rel,
+                role: isHeadMember ? 'HEAD' : 'MEMBER',
+                isHead: isHeadMember,
+                flatId: r.flatId || activeFlatId,
+                flatNumber: r.flatNumber || activeFlatNumber,
+                propertyId: r.propertyId || activePropertyId,
+                blockName: r.blockName || '',
+                floorNumber: r.floorNumber
+              };
+            })
+        : null;
 
       const normalizedVehicles = vh ? vh.map((v) => ({
         ...v,
@@ -320,7 +405,7 @@ export function HouseholdProvider({ children }) {
           : 'Community'
       })) : null;
 
-      if (normalizedVisitors || am || normalizedBookings || an || normalizedNotifications || normalizedVehicles || normalizedPets) {
+      if (normalizedVisitors || am || normalizedBookings || an || normalizedNotifications || normalizedVehicles || normalizedPets || normalizedMembers) {
         setData((prev) => ({
           ...prev,
           ...(normalizedVisitors ? { visitors: normalizedVisitors } : {}),
@@ -329,14 +414,15 @@ export function HouseholdProvider({ children }) {
           ...(an ? { announcements: an } : {}),
           ...(normalizedNotifications ? { notifications: normalizedNotifications } : {}),
           ...(normalizedVehicles ? { vehicles: normalizedVehicles } : {}),
-          ...(normalizedPets ? { pets: normalizedPets } : {})
+          ...(normalizedPets ? { pets: normalizedPets } : {}),
+          ...(normalizedMembers ? { members: normalizedMembers } : {})
         }));
       }
     } catch { /* background refresh, fail silently */ }
     finally {
       setIsLoadingBackend(false);
     }
-  }, []);
+  }, [currentUser, syncProfile]);
 
   useEffect(() => {
     refreshBackendData();
@@ -628,27 +714,47 @@ export function HouseholdProvider({ children }) {
     return { success: true };
   }, []);
 
-  const addFamilyMember = useCallback(async (memberData) => {
+  const addFamilyMember = useCallback(async (memberData, userArg) => {
     try {
-      const payload = await residentApi.createResident(dataRef.current.household?.propertyId || '1', {
-        flatNumber: dataRef.current.household?.flatNumber || '101',
+      const hh = dataRef.current.household || {};
+      const actor = userArg || currentUser || {};
+      const propertyId = actor.propertyId || hh.propertyId || '1';
+      const householdId = actor.householdId || hh.householdId || '';
+      const flatId =
+        actor.flatId ||
+        hh.flatId ||
+        (String(householdId).startsWith('flat-') ? String(householdId).slice(5) : '') ||
+        '';
+      const flatNumber = actor.flatNumber || hh.flatNumber || '101';
+
+      const payload = await residentApi.createResident(propertyId, {
+        flatId: flatId || undefined,
+        flatNumber,
         residentType: memberData.relationship || 'Member',
         fullName: memberData.name,
         phone: memberData.phone || '',
-        email: memberData.email || null
+        email: memberData.email || null,
+        tenancyId: actor.isTemporaryOwner && actor.activeTenancyId ? String(actor.activeTenancyId) : null
       });
       const r = payload?.data ?? payload;
+      const rel = r?.residentType || memberData.relationship || 'Member';
       const normalized = {
         ...memberData,
         id: r?.id || generateId('MEM'),
-        name: r?.fullName || memberData.name
+        name: r?.fullName || memberData.name,
+        phone: r?.phone || memberData.phone || '',
+        email: r?.email || memberData.email || '',
+        relationship: rel,
+        flatId: r?.flatId || flatId,
+        flatNumber: r?.flatNumber || flatNumber
       };
       setData((prev) => ({ ...prev, members: [...prev.members, normalized] }));
+      await refreshBackendData();
       return { success: true, member: normalized };
     } catch (err) {
-      return { success: false, error: err?.message };
+      return { success: false, error: err?.message || 'Unable to add family member.' };
     }
-  }, []);
+  }, [currentUser, refreshBackendData]);
 
   const updateFamilyMember = useCallback((id, updates) => {
     setData((prev) => ({
@@ -665,6 +771,42 @@ export function HouseholdProvider({ children }) {
     setData((prev) => ({ ...prev, members: prev.members.filter((m) => m.id !== id) }));
     return { success: true };
   }, []);
+
+  const submitTenantRequest = useCallback(async (tenantForm, userArg) => {
+    try {
+      const hh = dataRef.current.household || {};
+      const actor = userArg || currentUser || {};
+      const propertyId = actor.propertyId || hh.propertyId || '1';
+      const householdId = actor.householdId || hh.householdId || '';
+      const flatId =
+        actor.flatId ||
+        hh.flatId ||
+        (String(householdId).startsWith('flat-') ? String(householdId).slice(5) : '') ||
+        '';
+      const flatNumber = actor.flatNumber || hh.flatNumber || '101';
+
+      const payload = await residentApi.requestFlatTenancy(propertyId, {
+        propertyId,
+        flatId,
+        flatNumber,
+        ownerUserId: String(actor.userId || actor.id || ''),
+        ownerName: actor.name || 'Flat Owner',
+        ownerPhone: actor.phone || '',
+        actionType: tenantForm.actionType || 'ADD_TENANT',
+        previousTenancyId: tenantForm.previousTenancyId ? Number(tenantForm.previousTenancyId) : null,
+        tenantName: tenantForm.tenantName || '',
+        tenantPhone: tenantForm.tenantPhone || '',
+        tenantEmail: tenantForm.tenantEmail || null,
+        leaseStartDate: tenantForm.leaseStartDate || null,
+        leaseEndDate: tenantForm.leaseEndDate || null,
+        notes: tenantForm.notes || null
+      });
+      await refreshBackendData();
+      return { success: true, tenancy: payload?.data ?? payload };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Unable to submit tenant update request.' };
+    }
+  }, [currentUser, refreshBackendData]);
 
   const bookAmenity = useCallback(async (bookingData) => {
     try {
@@ -775,6 +917,8 @@ export function HouseholdProvider({ children }) {
     setServiceRequests,
     preApprovedPasses,
     setPreApprovedPasses,
+    flatTenancies,
+    submitTenantRequest,
     isLoadingBackend,
     refreshBackendData,
     addServiceRequest,

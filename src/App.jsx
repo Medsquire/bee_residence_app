@@ -17,10 +17,22 @@ import ClubAccessPage from './pages/ClubAccessPage';
 import ProfilePage from './pages/ProfilePage';
 import NotFoundPage from './pages/NotFoundPage';
 
+function AuthBootScreen() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#e8f2ff] via-[#dbeafe] to-[#e0e7ff] dark:from-[#070d1a] dark:via-[#0b1730] dark:to-[#0f172a]">
+      <div className="w-8 h-8 border-2 border-blue-600/30 border-t-blue-600 rounded-full animate-spin" aria-label="Loading session" />
+    </div>
+  );
+}
+
 // Protected Route Guard
 function ProtectedRoute({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
   const location = useLocation();
+
+  if (loading) {
+    return <AuthBootScreen />;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
@@ -31,10 +43,19 @@ function ProtectedRoute({ children }) {
 
 // Public Route Guard (prevents visiting /login when already logged in)
 function PublicRoute({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return <AuthBootScreen />;
+  }
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    const from = location.state?.from;
+    const redirectTo = from?.pathname && from.pathname !== '/login'
+      ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+      : '/dashboard';
+    return <Navigate to={redirectTo} replace />;
   }
 
   return children;

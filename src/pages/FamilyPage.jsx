@@ -37,7 +37,7 @@ export default function FamilyPage() {
     <div className="space-y-4 sm:space-y-5">
       {/* Header */}
       <PageHeader
-        title="Family Members & Household"
+        title="Family Members & Pets"
         badge={
           <Badge variant="primary" size="md">
             {members.length} Members · {pets.length} Pets

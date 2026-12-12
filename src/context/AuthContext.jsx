@@ -17,6 +17,9 @@ function normalizeUser(raw) {
     role === 'RESIDENT' ||
     role === 'RESIDENT_HEAD';
 
+  const householdId = raw.householdId || '';
+  const flatId = raw.flatId || (String(householdId).startsWith('flat-') ? String(householdId).slice(5) : '');
+
   return {
     ...raw,
     id,
@@ -27,7 +30,15 @@ function normalizeUser(raw) {
     role,
     isHead,
     propertyId: raw.propertyId || '',
-    householdId: raw.householdId || '',
+    householdId,
+    flatId,
+    occupantType: raw.occupantType || 'OWNER',
+    isTemporaryOwner: Boolean(raw.isTemporaryOwner),
+    isOwnerPrivacyRestricted: Boolean(raw.isOwnerPrivacyRestricted),
+    activeTenancyId: raw.activeTenancyId || null,
+    activeTenantName: raw.activeTenantName || '',
+    activeTenantPhone: raw.activeTenantPhone || '',
+    canManageTenant: raw.canManageTenant !== undefined ? Boolean(raw.canManageTenant) : !Boolean(raw.isTemporaryOwner),
     avatar: raw.avatar || raw.avatarUrl || ''
   };
 }
@@ -151,6 +162,24 @@ export function AuthProvider({ children }) {
     setCurrentUser(null);
   }, []);
 
+  const syncProfile = useCallback((freshRaw) => {
+    if (!freshRaw) return;
+    setCurrentUser((prev) => {
+      const next = normalizeUser({ ...prev, ...freshRaw });
+      if (
+        prev &&
+        prev.isOwnerPrivacyRestricted === next.isOwnerPrivacyRestricted &&
+        prev.isTemporaryOwner === next.isTemporaryOwner &&
+        prev.activeTenancyId === next.activeTenancyId &&
+        prev.occupantType === next.occupantType &&
+        prev.canManageTenant === next.canManageTenant
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
   const updateProfile = useCallback((updates) => {
     setCurrentUser((prev) => (prev ? normalizeUser({ ...prev, ...updates }) : prev));
   }, []);
@@ -167,6 +196,7 @@ export function AuthProvider({ children }) {
         login,
         loginWithOtp,
         logout,
+        syncProfile,
         updateProfile
       }}
     >

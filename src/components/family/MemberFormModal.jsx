@@ -10,7 +10,7 @@ const RELATIONSHIPS = ['Spouse', 'Parent', 'Child', 'Sibling', 'Tenant', 'Other'
 
 export default function MemberFormModal({ isOpen, onClose, memberToEdit = null }) {
   const { currentUser } = useAuth();
-  const { addFamilyMember, updateFamilyMember } = useHousehold();
+  const { household, addFamilyMember, updateFamilyMember } = useHousehold();
   const { addToast } = useToast();
 
   const isEditing = !!memberToEdit;
@@ -69,7 +69,7 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null }
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
@@ -79,34 +79,37 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null }
 
     setSubmitting(true);
 
-    if (isEditing) {
-      updateFamilyMember(memberToEdit.id, formData);
-      addToast({
-        title: 'Member Updated',
-        message: `${formData.name}'s details have been saved.`,
-        type: 'success'
-      });
-      onClose();
-      setSubmitting(false);
-    } else {
-      const res = addFamilyMember(formData, currentUser);
-      if (!res.success) {
-        setErrors({ phone: res.error });
+    try {
+      if (isEditing) {
+        updateFamilyMember(memberToEdit.id, formData);
         addToast({
-          title: 'Duplicate Phone Error',
-          message: res.error,
-          type: 'error'
+          title: 'Member Updated',
+          message: `${formData.name}'s details have been saved.`,
+          type: 'success'
         });
-        setSubmitting(false);
-        return;
-      }
+        onClose();
+      } else {
+        const res = await addFamilyMember(formData, currentUser);
+        if (!res?.success) {
+          const errMsg = res?.error || 'Unable to add family member to this flat.';
+          setErrors({ phone: errMsg });
+          addToast({
+            title: 'Could Not Add Member',
+            message: errMsg,
+            type: 'error'
+          });
+          return;
+        }
 
-      addToast({
-        title: 'Family Member Invited!',
-        message: `${formData.name} added to Flat 1204. Shared gate access granted.`,
-        type: 'success'
-      });
-      onClose();
+        const flatLabel = res?.member?.flatNumber || household?.flatNumber || currentUser?.flatNumber || 'your flat';
+        addToast({
+          title: 'Family Member Added!',
+          message: `${formData.name} assigned to Flat ${flatLabel}. Shared gate & portal access granted.`,
+          type: 'success'
+        });
+        onClose();
+      }
+    } finally {
       setSubmitting(false);
     }
   };

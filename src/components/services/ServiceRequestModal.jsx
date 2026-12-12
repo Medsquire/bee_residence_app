@@ -154,10 +154,11 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     instructions: ''
   });
 
-  const [serviceCategories, setServiceCategories] = useState(DEFAULT_SERVICE_CATEGORIES);
+  const [issueCategories, setIssueCategories] = useState([]);
+  const [liveProperties, setLiveProperties] = useState([]);
 
   useEffect(() => {
-    if (!isOpen && liveProperties.length > 0) return;
+    if (!isOpen && liveProperties.length > 0 && issueCategories.length > 0) return;
     let cancelled = false;
     residentApi.getIssueCategories('Active')
       .then((res) => {
@@ -199,7 +200,74 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [isOpen, liveProperties.length, issueCategories.length]);
+
+  const propertyNames = React.useMemo(() => {
+    const set = new Set();
+    if (defaultApartment) set.add(defaultApartment);
+    liveProperties.forEach((p) => {
+      const name = p?.name || p?.propertyName || p?.apartmentName;
+      if (name && name.trim()) set.add(name.trim());
+    });
+    return Array.from(set);
+  }, [liveProperties, defaultApartment]);
+
+  const getTowersForApartment = React.useCallback((aptName) => {
+    const matched = liveProperties.find(
+      (p) => String(p?.name || p?.propertyName || p?.apartmentName || '').trim().toLowerCase() === String(aptName || '').trim().toLowerCase()
+    );
+    const set = new Set();
+    const rawTowers = matched?.blocks || matched?.towers || [];
+    const subApts = Array.isArray(matched?.apartments) ? matched.apartments : [];
+    if (Array.isArray(rawTowers)) {
+      rawTowers.forEach((t) => {
+        const cleanName = t.name && t.name.includes(' - ') ? t.name.split(' - ')[0] : (t.name || (t.code ? `Tower ${t.code}` : ''));
+        if (!cleanName) return;
+        const parentApt = matched?.hasMultipleApartments && t.apartmentId
+          ? subApts.find((ap) => ap.id === t.apartmentId)
+          : null;
+        set.add(parentApt?.name ? `${parentApt.name} - ${cleanName}` : cleanName);
+      });
+    }
+    if (set.size === 0 && defaultTower && aptName === defaultApartment) {
+      set.add(defaultTower);
+    }
+    return Array.from(set);
+  }, [liveProperties, defaultTower, defaultApartment]);
+
+  useEffect(() => {
+    if (propertyNames.length === 0) return;
+    setFormData((prev) => {
+      const apt = prev.apartmentName && propertyNames.includes(prev.apartmentName)
+        ? prev.apartmentName
+        : propertyNames[0];
+      const tows = getTowersForApartment(apt);
+      const tower = prev.towerName && (tows.length === 0 || tows.includes(prev.towerName))
+        ? prev.towerName
+        : (tows[0] || '');
+      if (apt === prev.apartmentName && tower === prev.towerName) return prev;
+      return { ...prev, apartmentName: apt, towerName: tower };
+    });
+  }, [propertyNames, getTowersForApartment]);
+
+  const activeMainCategory = React.useMemo(() => {
+    const isCommon = formData.complaintScope === 'Common Area';
+    return issueCategories.find((c) => {
+      const name = String(c.name || '').toLowerCase();
+      return isCommon ? name.includes('rwa') : name.includes('resident');
+    }) || issueCategories[0] || null;
+  }, [issueCategories, formData.complaintScope]);
+
+  const serviceCategories = React.useMemo(() => {
+    const subs = Array.isArray(activeMainCategory?.subCategories) ? activeMainCategory.subCategories : [];
+    return subs.map((s) => s.name).filter(Boolean);
+  }, [activeMainCategory]);
+
+  useEffect(() => {
+    if (serviceCategories.length > 0 && !serviceCategories.includes(formData.category)) {
+      setFormData((prev) => ({ ...prev, category: serviceCategories[0] }));
+    }
+  }, [serviceCategories, formData.category]);
 
   const [photos, setPhotos] = useState([]);
   const [previewPhoto, setPreviewPhoto] = useState(null);
@@ -288,6 +356,9 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
         }
       }
     }
+    if (!formData.category) {
+      newErrors.category = 'Please select a service category.';
+    }
     if (!formData.description.trim()) {
       newErrors.description = 'Please describe the problem in detail or use AI Auto-Fill.';
     }
@@ -324,6 +395,14 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
       };
 
       const res = await addServiceRequest(ticketPayload, currentUser);
+      if (res && res.success === false) {
+        addToast({
+          title: 'Error Creating Request',
+          message: res.error || 'Something went wrong. Please try again.',
+          type: 'error'
+        });
+        return;
+      }
       const ticketId = res?.ticket?.publicId || res?.ticket?.id || res?.ticket?.serviceRequestId || '';
       const routedAgencyName = res?.ticket?.assignedAgency?.agencyName;
 

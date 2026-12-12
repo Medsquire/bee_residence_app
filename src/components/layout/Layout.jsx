@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 import MobileNav from './MobileNav';
+import { useAuth } from '../../context/AuthContext';
+import { ShieldAlert, Settings } from 'lucide-react';
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { currentUser } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const isPrivacyRestricted = Boolean(currentUser?.isOwnerPrivacyRestricted) && location.pathname !== '/profile';
 
   return (
     <div className="min-h-screen relative overflow-x-hidden flex bg-gradient-to-br from-blue-50/70 via-slate-50/50 to-sky-50/60 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
@@ -22,7 +29,31 @@ export default function Layout() {
         <Navbar />
 
         <main className="flex-1 px-3 sm:px-4 lg:pl-4 lg:pr-5 xl:pl-5 xl:pr-6 pt-2 sm:pt-2.5 pb-24 sm:pb-6 lg:pb-10 w-full">
-          <Outlet />
+          {isPrivacyRestricted ? (
+            <div className="max-w-xl mx-auto mt-8 p-6 rounded-3xl glass-card border border-amber-200/80 shadow-glass text-center space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                Flat Currently Occupied by Approved Tenant
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                For tenant privacy, all service requests, visitor approvals, gate passes, vehicles, and household activity for{' '}
+                <span className="font-semibold">Flat {currentUser?.flatNumber}</span> are temporarily managed exclusively by{' '}
+                <span className="font-semibold text-blue-700 dark:text-sky-300">{currentUser?.activeTenantName || 'the approved tenant'}</span>.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/profile')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm cursor-pointer transition-colors"
+              >
+                <Settings className="w-4 h-4" />
+                <span>Manage Tenant in Profile &amp; Settings</span>
+              </button>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
 
         {/* Mobile bottom nav dock */}

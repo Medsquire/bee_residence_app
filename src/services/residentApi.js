@@ -509,6 +509,24 @@ export const residentApi = {
     return webRequest(`/api/Property/residents/${encodeURIComponent(residentId)}`, { method: 'DELETE' });
   },
 
+  async getFlatTenancies(propertyId, flatId, status) {
+    const params = new URLSearchParams();
+    if (flatId) params.set('flatId', flatId);
+    if (status) params.set('status', status);
+    const q = params.toString() ? `?${params.toString()}` : '';
+    const path = propertyId
+      ? `/api/Property/${encodeURIComponent(propertyId)}/tenancies${q}`
+      : `/api/Property/tenancies${q}`;
+    return webRequest(path, { method: 'GET' });
+  },
+
+  async requestFlatTenancy(propertyId, body) {
+    const path = propertyId
+      ? `/api/Property/${encodeURIComponent(propertyId)}/tenancies`
+      : '/api/Property/tenancies';
+    return webRequest(path, { method: 'POST', body });
+  },
+
   async getAnnouncements(propertyId) {
     const q = propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : '';
     return webRequest(`/api/Community/announcements${q}`, { method: 'GET' });
@@ -523,10 +541,11 @@ export const residentApi = {
     return webRequest(`/api/Auth/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
   },
 
-  async getResidents(propertyId) {
+  async getResidents(propertyId, flatId) {
+    const q = flatId ? `?flatId=${encodeURIComponent(flatId)}` : '';
     const path = propertyId
-      ? `/api/Property/${encodeURIComponent(propertyId)}/residents`
-      : '/api/Property/residents';
+      ? `/api/Property/${encodeURIComponent(propertyId)}/residents${q}`
+      : `/api/Property/residents${q}`;
     return webRequest(path, { method: 'GET' });
   },
 

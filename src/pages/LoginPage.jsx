@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   ShieldCheck,
@@ -15,6 +15,7 @@ const EMPTY_OTP = ['', '', '', '', '', ''];
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { loginWithOtp } = useAuth();
 
   const [phone, setPhone] = useState('');
@@ -145,7 +146,11 @@ export default function LoginPage() {
     try {
       const res = await loginWithOtp(phone, otpCode);
       if (res?.success) {
-        navigate('/dashboard');
+        const from = location.state?.from;
+        const redirectTo = from?.pathname && from.pathname !== '/login'
+          ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+          : '/dashboard';
+        navigate(redirectTo, { replace: true });
       } else {
         setError(res?.error || 'Invalid OTP. Please enter default OTP 123456.');
       }
