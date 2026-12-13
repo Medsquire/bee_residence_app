@@ -30,6 +30,7 @@ export default function AmenityBookingModal({
   const [purpose, setPurpose] = useState('');
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -68,36 +69,41 @@ export default function AmenityBookingModal({
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (isSubmitting || !validate()) return;
 
-    const res = bookAmenity(
-      {
-        amenityId: currentAmenity.id,
-        amenityName: currentAmenity.name,
-        date,
-        slot,
-        guestCount: Number(guestCount) || 1,
-        purpose,
-        specialInstructions
-      },
-      currentUser
-    );
+    setIsSubmitting(true);
+    try {
+      const res = await bookAmenity(
+        {
+          amenityId: currentAmenity.id,
+          amenityName: currentAmenity.name,
+          date,
+          slot,
+          guestCount: Number(guestCount) || 1,
+          purpose,
+          specialInstructions
+        },
+        currentUser
+      );
 
-    if (res?.success) {
-      addToast({
-        title: 'Booking Request Submitted!',
-        message: `Your reservation request for ${currentAmenity.name} on ${date} (${slot}) is submitted for RWA Committee approval.`,
-        type: 'success'
-      });
-      onClose();
-    } else {
-      addToast({
-        title: 'Booking Failed',
-        message: res?.error || 'Unable to submit reservation request.',
-        type: 'error'
-      });
+      if (res?.success) {
+        addToast({
+          title: 'Booking Request Submitted!',
+          message: `Your reservation request for ${currentAmenity.name} on ${date} (${slot}) is submitted for RWA Committee approval.`,
+          type: 'success'
+        });
+        onClose();
+      } else {
+        addToast({
+          title: 'Booking Failed',
+          message: res?.error || 'Unable to submit reservation request.',
+          type: 'error'
+        });
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -206,7 +212,7 @@ export default function AmenityBookingModal({
             </label>
             <input
               type="text"
-              placeholder="e.g. Birthday Party, Badminton Match, Anniversary"
+              placeholder="e.g. Birthday Party, Naming Ceremony, Anniversary"
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
               className={`w-full min-w-0 max-w-full h-11 px-3.5 rounded-xl text-xs sm:text-sm font-medium text-black dark:text-white glass-input transition-all ${
@@ -261,9 +267,10 @@ export default function AmenityBookingModal({
           </button>
           <button
             type="submit"
-            className="h-10 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 transition-all cursor-pointer flex items-center gap-1.5"
+            disabled={isSubmitting}
+            className="h-10 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
           >
-            <span>Submit Request</span>
+            <span>{isSubmitting ? 'Submitting...' : 'Submit Request'}</span>
           </button>
         </div>
       </form>

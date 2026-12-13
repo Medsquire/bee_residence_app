@@ -3,6 +3,11 @@ import residentApi from '../services/residentApi';
 import { useAuth } from './AuthContext';
 import { loadFromStorage, saveToStorage } from '../utils/storage';
 import { generateTicketId, generateId, generateOtp } from '../utils/formatters';
+import {
+  initResidentAudioUnlock,
+  playDoorbellChime,
+  sendResidentPushNotification
+} from '../utils/gateNotifications';
 
 // Storage key for local-only state (service requests, visitors, gate passes backed by API are always fresh)
 const STORAGE_KEY = 'bee_residence_household_store_v2';
@@ -34,7 +39,13 @@ export function HouseholdProvider({ children }) {
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
   const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
+  const [activeGateAlert, setActiveGateAlert] = useState(null);
   const seenVisitorRingsRef = useRef({});
+  const seenPendingIdsRef = useRef(null);
+
+  useEffect(() => {
+    initResidentAudioUnlock();
+  }, []);
 
   // Hydrated strictly from live backend APIs
   const [data, setData] = useState({
@@ -390,47 +401,74 @@ export function HouseholdProvider({ children }) {
             };
           });
 
-        // Notify & chime when Security rings the residence app for a pending visitor
-        const ringNotifs = [];
-        const hasBaseline = Object.keys(seenVisitorRingsRef.current).length > 0;
+        // Notify, ring doorbell, and send browser push notification on new gate arrival or security ring
+        const alertNotifs = [];
+        const hasRingBaseline = Object.keys(seenVisitorRingsRef.current).length > 0;
+        const hadPendingBaseline = seenPendingIdsRef.current !== null;
+        const nextPendingSet = new Set();
+        let latestTriggeredAlert = null;
+
         normalizedVisitors.forEach((v) => {
           const prevCount = seenVisitorRingsRef.current[v.id] ?? 0;
-          if (v.status === 'Pending' && v.ringCount > prevCount && (hasBaseline || v.lastRingAt)) {
-            ringNotifs.push({
-              id: `ring-${v.id}-${v.ringCount}`,
-              title: `Security Gate Ring — ${v.name}`,
-              message: `${v.name} is waiting at ${v.gate}. Please approve or call security.`,
+          const isRing = v.status === 'Pending' && v.ringCount > prevCount && (hasRingBaseline || v.lastRingAt);
+          const isNewArrival =
+            v.status === 'Pending' && hadPendingBaseline && !seenPendingIdsRef.current.has(v.id);
+
+          if (v.status === 'Pending') {
+            nextPendingSet.add(v.id);
+          }
+
+          if (isRing || isNewArrival) {
+            const title = isRing
+              ? `Security Gate Ring — ${v.name}`
+              : `Visitor at ${v.gate} — ${v.name}`;
+            const message = `${v.name}${v.company ? ` (${v.company})` : ''} is waiting at ${v.gate} for Flat ${v.flatNumber || ''}. Allow or deny entry.`;
+            alertNotifs.push({
+              id: isRing ? `ring-${v.id}-${v.ringCount}` : `arrival-${v.id}`,
+              title,
+              message,
               category: 'Visitors',
               link: '/visitors',
-              timestamp: v.lastRingAt || new Date().toISOString(),
+              timestamp: v.lastRingAt || v.arrivedAt || new Date().toISOString(),
               isRead: false
+            });
+            latestTriggeredAlert = {
+              visitor: v,
+              isRing,
+              ringCount: v.ringCount,
+              triggeredAt: Date.now()
+            };
+            sendResidentPushNotification({
+              title,
+              body: message,
+              tag: `bee-gate-${v.id}`,
+              onClick: () => {
+                if (window.location.pathname !== '/visitors') {
+                  window.history.pushState({}, '', '/visitors');
+                }
+              }
             });
           }
           seenVisitorRingsRef.current[v.id] = v.ringCount;
         });
-        if (ringNotifs.length > 0) {
-          if (typeof window !== 'undefined') {
-            try {
-              const AudioCtx = window.AudioContext || window.webkitAudioContext;
-              if (AudioCtx) {
-                const ctx = new AudioCtx();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(784, ctx.currentTime);
-                osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.16);
-                gain.gain.setValueAtTime(0.08, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + 0.42);
-              }
-            } catch { /* ignore audio policy errors */ }
-          }
+
+        seenPendingIdsRef.current = nextPendingSet;
+
+        if (latestTriggeredAlert) {
+          playDoorbellChime(latestTriggeredAlert.isRing ? 'ring' : 'arrival');
+          setActiveGateAlert(latestTriggeredAlert);
+        } else {
+          setActiveGateAlert((prev) => {
+            if (!prev?.visitor?.id) return null;
+            const latest = normalizedVisitors.find((v) => v.id === prev.visitor.id);
+            return latest && latest.status === 'Pending' ? { ...prev, visitor: latest } : null;
+          });
+        }
+
+        if (alertNotifs.length > 0) {
           setData((prev) => {
             const existing = new Set((prev.notifications || []).map((n) => n.id));
-            const fresh = ringNotifs.filter((n) => !existing.has(n.id));
+            const fresh = alertNotifs.filter((n) => !existing.has(n.id));
             return fresh.length > 0
               ? { ...prev, notifications: [...fresh, ...(prev.notifications || [])] }
               : prev;
@@ -453,8 +491,13 @@ export function HouseholdProvider({ children }) {
           ? await residentApi.getAmenities(undefined, effectivePropId).then((p) => (Array.isArray(p?.data) ? p.data : Array.isArray(p) ? p : null)).catch(() => null)
           : null;
       const amSource = propAm || rawAm;
+      const isEventVenue = (a) => {
+        const text = `${a?.name || ''} ${a?.category || ''}`.toLowerCase();
+        if (/\b(gym|fitness|swim|swimming|pool|badminton|squash)\b/.test(text)) return false;
+        return /\b(function hall|banquet hall|event park|event ground|event other place|event)\b/.test(text) || true;
+      };
       const am = amSource
-        ? amSource.map((a) => {
+        ? amSource.filter(isEventVenue).map((a) => {
             let parsedSlots = [];
             if (Array.isArray(a.slots) && a.slots.length > 0) {
               parsedSlots = a.slots;
@@ -981,13 +1024,16 @@ export function HouseholdProvider({ children }) {
     }
   }, [currentUser, refreshBackendData]);
 
-  const bookAmenity = useCallback(async (bookingData) => {
+  const bookAmenity = useCallback(async (bookingData, actorUser) => {
     try {
+      const actor = actorUser || currentUser || {};
       const payload = await residentApi.createAmenityBooking({
         amenityId: bookingData.amenityId,
-        propertyId: dataRef.current.household?.propertyId || '1',
-        flatNumber: dataRef.current.household?.flatNumber || '101',
-        residentName: bookingData.residentName || 'Resident',
+        amenityName: bookingData.amenityName || '',
+        propertyId: String(actor.propertyId || dataRef.current.household?.propertyId || '6'),
+        flatNumber: String(actor.flatNumber || dataRef.current.household?.flatNumber || '101'),
+        residentName: String(actor.name || bookingData.residentName || 'Resident'),
+        residentPhone: String(actor.phone || ''),
         bookingDate: bookingData.date,
         timeSlot: bookingData.slot,
         purpose: bookingData.purpose,
@@ -999,6 +1045,7 @@ export function HouseholdProvider({ children }) {
         ...b,
         id: b?.id || generateId('BKG'),
         bookingRef: `BKG-${b?.id || Date.now()}`,
+        amenityName: b?.amenityName || bookingData.amenityName || 'Event Venue',
         date: b?.bookingDate || bookingData.date,
         slot: b?.timeSlot || bookingData.slot,
         status: b?.status || 'Pending'
@@ -1008,7 +1055,7 @@ export function HouseholdProvider({ children }) {
     } catch (err) {
       return { success: false, error: err?.message };
     }
-  }, []);
+  }, [currentUser]);
 
   const approveAmenityBooking = useCallback(async (id) => {
     try {
@@ -1101,6 +1148,8 @@ export function HouseholdProvider({ children }) {
     revokePass,
     approvePassRequest,
     rejectPassRequest,
+    activeGateAlert,
+    dismissGateAlert: () => setActiveGateAlert(null),
 
     // Derived counters
     pendingVisitorsCount: data.visitors.filter((v) => v.status === 'Pending').length,

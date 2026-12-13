@@ -4,15 +4,42 @@ import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 import MobileNav from './MobileNav';
 import { useAuth } from '../../context/AuthContext';
-import { ShieldAlert, Settings } from 'lucide-react';
+import { useHousehold } from '../../context/HouseholdContext';
+import { useToast } from '../../context/ToastContext';
+import { submitVisitorDecision } from '../../utils/visitorActions';
+import { playDoorbellChime } from '../../utils/gateNotifications';
+import { ShieldAlert, Settings, BellRing, Check, X, ShieldCheck } from 'lucide-react';
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [decidingAlert, setDecidingAlert] = useState(false);
   const { currentUser } = useAuth();
+  const { activeGateAlert, dismissGateAlert, decideVisitor } = useHousehold();
+  const { addToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
 
   const isPrivacyRestricted = Boolean(currentUser?.isOwnerPrivacyRestricted) && location.pathname !== '/profile';
+
+  const handleAlertDecision = async (decision) => {
+    if (!activeGateAlert?.visitor || decidingAlert) return;
+    setDecidingAlert(true);
+    try {
+      await submitVisitorDecision({
+        visitor: activeGateAlert.visitor,
+        decision,
+        currentUser,
+        decideVisitor,
+        addToast
+      });
+      if (decision === 'Approved') {
+        playDoorbellChime('approved');
+      }
+      dismissGateAlert();
+    } finally {
+      setDecidingAlert(false);
+    }
+  };
 
   return (
     <div className="min-h-screen relative overflow-x-hidden flex bg-gradient-to-br from-blue-50/70 via-slate-50/50 to-sky-50/60 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
@@ -59,6 +86,73 @@ export default function Layout() {
         {/* Mobile bottom nav dock */}
         <MobileNav onOpenMenu={() => setSidebarOpen(true)} />
       </div>
+
+      {/* Live Gate Ring / Visitor Arrival Notification Popup (Allow / Deny directly) */}
+      {!isPrivacyRestricted && activeGateAlert?.visitor?.status === 'Pending' && (
+        <div className="fixed bottom-20 sm:bottom-6 right-3 left-3 sm:left-auto sm:w-[390px] z-50 rounded-3xl glass-modal border border-blue-200/90 p-4 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+                <BellRing className="w-5 h-5 animate-bounce" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                  {activeGateAlert.isRing ? 'Security Gate Ringing' : 'Visitor at Gate'}
+                </p>
+                <p className="text-sm font-bold text-slate-900 truncate">
+                  {activeGateAlert.visitor.name}
+                  {activeGateAlert.visitor.company ? ` (${activeGateAlert.visitor.company})` : ''}
+                </p>
+                <p className="text-[11px] text-slate-600 truncate">
+                  {activeGateAlert.visitor.gate || 'Main Gate'}
+                  {activeGateAlert.visitor.flatNumber ? ` • Flat ${activeGateAlert.visitor.flatNumber}` : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissGateAlert}
+              className="w-7 h-7 rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-500 flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Dismiss alert"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              disabled={decidingAlert}
+              onClick={() => handleAlertDecision('Approved')}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors"
+            >
+              <Check className="w-4 h-4" />
+              <span>{decidingAlert ? 'Allowing...' : 'Allow Gate Pass'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={decidingAlert}
+              onClick={() => handleAlertDecision('Rejected')}
+              className="inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-60 text-rose-700 text-xs font-bold cursor-pointer transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Deny</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                dismissGateAlert();
+                navigate('/visitors');
+              }}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 cursor-pointer transition-colors"
+              title="Open Visitors"
+              aria-label="Open Visitors"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

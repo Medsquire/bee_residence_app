@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ArrowRight } from 'lucide-react';
+import { Bell, BellRing, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { getTimeAgo } from '../../utils/formatters';
+import { getResidentPushPermission, requestResidentPushPermission } from '../../utils/gateNotifications';
 import Badge from '../common/Badge';
 import beeLogo from '../../assets/bee-property-logo.jpg';
 
@@ -18,7 +19,13 @@ export default function Navbar() {
   } = useHousehold();
 
   const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [pushPerm, setPushPerm] = useState(() => getResidentPushPermission());
   const notifRef = useRef(null);
+
+  const handleEnablePushAndRing = async () => {
+    const res = await requestResidentPushPermission();
+    setPushPerm(res);
+  };
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -64,6 +71,17 @@ export default function Navbar() {
 
           {/* Right: Frosted Circular Notifications & Profile */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {pushPerm === 'default' && (
+              <button
+                type="button"
+                onClick={handleEnablePushAndRing}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full text-[11px] font-semibold text-blue-700 bg-blue-50/90 border border-blue-200 hover:bg-blue-100/90 transition-colors cursor-pointer"
+                title="Allow push notifications & gate doorbell ring"
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                <span>Enable Alerts</span>
+              </button>
+            )}
             {/* Notifications Trigger */}
             <div className="relative">
               <button

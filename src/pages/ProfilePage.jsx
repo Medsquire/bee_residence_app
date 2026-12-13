@@ -75,11 +75,16 @@ export default function ProfilePage() {
       }
 
       addToast({
-        title: tenantMode === 'REMOVE_TENANT' ? 'Previous Tenant Removed' : 'Submitted for RWA Approval',
+        title:
+          tenantMode === 'REMOVE_TENANT'
+            ? 'Previous Tenant Removed'
+            : tenantMode === 'REPLACE_TENANT'
+              ? 'Tenant Replaced'
+              : 'Tenant Added',
         message:
           tenantMode === 'REMOVE_TENANT'
             ? 'Previous tenant access was revoked and full flat access returned to the owner.'
-            : 'RWA approval requested. Once approved, all flat requests & access transfer to the tenant for privacy.',
+            : 'Tenant added directly and activated immediately. All flat requests & access transferred to the tenant.',
         type: 'success'
       });
       setTenantForm({ tenantName: '', tenantPhone: '', tenantEmail: '', leaseStartDate: '', leaseEndDate: '', notes: '' });
@@ -314,30 +319,14 @@ export default function ProfilePage() {
 
         {currentUser?.isTemporaryOwner ? (
           <div className="p-4 rounded-2xl bg-sky-50/80 border border-sky-200 text-xs text-sky-950 space-y-1">
-            <p className="font-bold">You are the RWA-Approved Temporary Owner of Flat {household?.flatNumber || currentUser?.flatNumber}.</p>
+            <p className="font-bold">You are the Active Temporary Owner of Flat {household?.flatNumber || currentUser?.flatNumber}.</p>
             <p className="text-slate-600">
               All service requests, gate passes, visitor approvals, vehicles, and household controls for this flat are active solely under your tenant account for privacy.
             </p>
           </div>
         ) : (
           <div className="space-y-4">
-            {activeTenant && (
-              <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div>
-                  <p className="font-bold text-amber-950">
-                    Current Active Tenant: {activeTenant.tenantName} ({activeTenant.tenantPhone})
-                  </p>
-                  <p className="text-amber-800/80 text-[11px] mt-0.5">
-                    Due to tenant privacy, flat service &amp; visitor requests are currently routed exclusively to this tenant.
-                  </p>
-                </div>
-                {activeTenant.leaseEndDate && (
-                  <Badge variant="gold" size="sm">
-                    Lease until {activeTenant.leaseEndDate}
-                  </Badge>
-                )}
-              </div>
-            )}
+        
 
             {/* Option Page / Mode Selector */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -470,7 +459,7 @@ export default function ProfilePage() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-blue-950 mb-1">
-                        Agreement / RWA Notes
+                        Agreement / Tenant Notes
                       </label>
                       <input
                         type="text"
@@ -482,7 +471,7 @@ export default function ProfilePage() {
                     </div>
                   </div>
                   <Button variant="primary" size="md" type="submit" loading={tenantSubmitting}>
-                    {tenantMode === 'REPLACE_TENANT' ? 'Submit Replacement to RWA' : 'Submit New Tenant for RWA Approval'}
+                    {tenantMode === 'REPLACE_TENANT' ? 'Replace Tenant Immediately' : 'Add New Tenant'}
                   </Button>
                 </>
               )}

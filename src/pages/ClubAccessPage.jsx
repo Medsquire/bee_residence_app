@@ -49,8 +49,8 @@ export default function ClubAccessPage() {
     setIsBookingModalOpen(true);
   };
 
-  const handleApproveBooking = (bkg) => {
-    const res = approveAmenityBooking(bkg.id, 'RWA Committee');
+  const handleApproveBooking = async (bkg) => {
+    const res = await approveAmenityBooking(bkg.id, 'RWA Committee');
     if (res?.success) {
       addToast({
         title: 'Booking Confirmed!',
@@ -60,9 +60,9 @@ export default function ClubAccessPage() {
     }
   };
 
-  const handleConfirmCancelBooking = () => {
+  const handleConfirmCancelBooking = async () => {
     if (!bookingToCancel) return;
-    const res = cancelAmenityBooking(bookingToCancel.id, currentUser);
+    const res = await cancelAmenityBooking(bookingToCancel.id, currentUser);
     if (res?.success) {
       addToast({
         title: 'Booking Cancelled',
@@ -403,30 +403,29 @@ export default function ClubAccessPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-black/80 dark:text-slate-300">
             <div className="p-3.5 rounded-xl bg-white/50 dark:bg-slate-900/40 border border-white/70 dark:border-slate-800 space-y-1.5">
-              <h4 className="font-bold text-black dark:text-white text-sm">1. Banquet & Function Hall Booking</h4>
+              <h4 className="font-bold text-black dark:text-white text-sm">1. Function Hall & Banquet Hall</h4>
               <p>• Bookings must be requested at least 48 hours in advance through the resident portal.</p>
               <p>• Clean-up and post-event waste disposal must be completed within 2 hours after slot conclusion.</p>
               <p>• Music/amplified audio is strictly prohibited after 10:00 PM as per municipal noise regulations.</p>
             </div>
 
             <div className="p-3.5 rounded-xl bg-white/50 dark:bg-slate-900/40 border border-white/70 dark:border-slate-800 space-y-1.5">
-              <h4 className="font-bold text-black dark:text-white text-sm">2. Badminton & Sports Courts</h4>
-              <p>• Non-marking gum rubber shoes are mandatory on wooden badminton courts.</p>
-              <p>• Each flat is permitted up to 2 slots per week during peak evening hours (6 PM – 9 PM).</p>
-              <p>• Players must vacate court within 5 minutes of slot conclusion.</p>
+              <h4 className="font-bold text-black dark:text-white text-sm">2. Event Park & Event Ground</h4>
+              <p>• Outdoor tenting, stage fixtures, or lighting require prior approval from the RWA office.</p>
+              <p>• Pathways and emergency fire lanes around the park and ground must stay unobstructed at all times.</p>
+              <p>• Fireworks and open flame cooking are only permitted in designated catering zones.</p>
             </div>
 
             <div className="p-3.5 rounded-xl bg-white/50 dark:bg-slate-900/40 border border-white/70 dark:border-slate-800 space-y-1.5">
-              <h4 className="font-bold text-black dark:text-white text-sm">3. Rooftop Swimming Pool</h4>
-              <p>• Nylon or lycra swimwear is mandatory for pool entry.</p>
-              <p>• Children under 12 years must be accompanied by an adult resident at all times.</p>
-              <p>• Food, glassware, and alcoholic beverages are strictly prohibited on the pool deck.</p>
+              <h4 className="font-bold text-black dark:text-white text-sm">3. Event Other Place</h4>
+              <p>• Specify exact terrace, courtyard, or common area location in the Special Requests field when booking.</p>
+              <p>• Common-area usage must not disturb adjacent flats or block building lift lobbies.</p>
             </div>
 
             <div className="p-3.5 rounded-xl bg-white/50 dark:bg-slate-900/40 border border-white/70 dark:border-slate-800 space-y-1.5">
               <h4 className="font-bold text-black dark:text-white text-sm">4. Guest Pass Policy</h4>
               <p>• For events with 20+ guests, residents should issue digital pre-approved passes via the Visitors tab.</p>
-              <p>• Clubhouse security guard desk will cross-verify guest QR passes at Club Entrance Gate.</p>
+              <p>• Clubhouse security guard desk will cross-verify guest QR passes at Main Entrance Gate.</p>
             </div>
           </div>
         </div>
