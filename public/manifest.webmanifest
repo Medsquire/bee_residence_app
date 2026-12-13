@@ -1,0 +1,18 @@
+{
+  "name": "BEE Residence Portal",
+  "short_name": "BEE Residence",
+  "description": "Smart residential community portal for gate passes, visitor approvals, and services.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EFF6FF",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

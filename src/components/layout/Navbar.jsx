@@ -4,6 +4,7 @@ import { Bell, BellRing, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { getTimeAgo } from '../../utils/formatters';
+import residentApi from '../../services/residentApi';
 import { getResidentPushPermission, requestResidentPushPermission } from '../../utils/gateNotifications';
 import Badge from '../common/Badge';
 import beeLogo from '../../assets/bee-property-logo.jpg';
@@ -23,9 +24,25 @@ export default function Navbar() {
   const notifRef = useRef(null);
 
   const handleEnablePushAndRing = async () => {
-    const res = await requestResidentPushPermission();
+    const res = await requestResidentPushPermission({
+      restBase: residentApi.REST_API_BASE,
+      token: residentApi.getAccessToken(),
+      propertyId: currentUser?.propertyId || '',
+      householdId: currentUser?.householdId || '',
+      flatNumber: currentUser?.flatNumber || ''
+    });
     setPushPerm(res);
+    window.dispatchEvent(new CustomEvent('bee:push-perm-updated', { detail: res }));
   };
+
+  useEffect(() => {
+    const onPermChange = (e) => {
+      if (e?.detail) setPushPerm(e.detail);
+      else setPushPerm(getResidentPushPermission());
+    };
+    window.addEventListener('bee:push-perm-updated', onPermChange);
+    return () => window.removeEventListener('bee:push-perm-updated', onPermChange);
+  }, []);
 
   useEffect(() => {
     function handleClickOutside(e) {

@@ -57,7 +57,7 @@ export function playDoorbellChime(kind = 'ring') {
       osc.stop(now + idx * step + 0.3);
     });
   } catch {
-    // ignore Web Audio autoplay/device errors
+    // ignore Web Audio errors
   }
 }
 
@@ -68,7 +68,110 @@ export function getResidentPushPermission() {
   return window.Notification.permission;
 }
 
-export async function requestResidentPushPermission() {
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export async function registerResidentPushServiceWorker() {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    return reg;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncResidentAuthToSw({ token = '', restBase = '' } = {}) {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const reg = await registerResidentPushServiceWorker();
+    const target = reg?.active || reg?.waiting || reg?.installing || navigator.serviceWorker.controller;
+    if (target) {
+      target.postMessage({ type: 'BEE_SYNC_AUTH', token, restBase });
+    }
+    const readyReg = await navigator.serviceWorker.ready;
+    if (readyReg?.active) {
+      readyReg.active.postMessage({ type: 'BEE_SYNC_AUTH', token, restBase });
+    }
+  } catch {
+    // ignore SW messaging errors
+  }
+}
+
+export async function subscribeResidentWebPush({
+  restBase = '',
+  token = '',
+  propertyId = '',
+  householdId = '',
+  flatNumber = ''
+} = {}) {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return { supported: false, subscribed: false };
+  }
+  if (getResidentPushPermission() !== 'granted') {
+    return { supported: true, subscribed: false };
+  }
+  const cleanBase = String(restBase || '').replace(/\/+$/, '');
+  if (!cleanBase || !token) {
+    return { supported: true, subscribed: false };
+  }
+
+  try {
+    await registerResidentPushServiceWorker();
+    await syncResidentAuthToSw({ token, restBase: cleanBase });
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg?.pushManager) return { supported: false, subscribed: false };
+
+    const keyRes = await fetch(`${cleanBase}/api/v1/push/vapid-public-key`, {
+      headers: {
+        'x-client-id': 'residence-api-client',
+        'x-client-secret': 'residence_secret_2026'
+      }
+    });
+    const keyPayload = await keyRes.json().catch(() => ({}));
+    const publicKey = keyPayload?.data?.publicKey;
+    if (!publicKey) return { supported: true, subscribed: false };
+
+    let subscription = await reg.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey)
+      });
+    }
+
+    await fetch(`${cleanBase}/api/v1/push/subscribe`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'x-client-id': 'residence-api-client',
+        'x-client-secret': 'residence_secret_2026'
+      },
+      body: JSON.stringify({
+        subscription: subscription.toJSON ? subscription.toJSON() : subscription,
+        portal: 'RESIDENCE',
+        propertyId: String(propertyId || ''),
+        householdId: String(householdId || ''),
+        flatNumber: String(flatNumber || '')
+      })
+    });
+
+    return { supported: true, subscribed: true, endpoint: subscription.endpoint };
+  } catch {
+    return { supported: true, subscribed: false };
+  }
+}
+
+export async function requestResidentPushPermission(pushContext = null) {
   if (typeof window === 'undefined' || typeof window.Notification === 'undefined') {
     return 'unsupported';
   }
@@ -77,6 +180,9 @@ export async function requestResidentPushPermission() {
     const result = await window.Notification.requestPermission();
     if (result === 'granted') {
       playDoorbellChime('approved');
+      if (pushContext) {
+        await subscribeResidentWebPush(pushContext);
+      }
     }
     return result;
   } catch {

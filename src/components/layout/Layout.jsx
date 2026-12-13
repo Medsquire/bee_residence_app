@@ -1,25 +1,65 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 import MobileNav from './MobileNav';
+import residentApi from '../../services/residentApi';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
 import { submitVisitorDecision } from '../../utils/visitorActions';
-import { playDoorbellChime } from '../../utils/gateNotifications';
+import {
+  getResidentPushPermission,
+  playDoorbellChime,
+  requestResidentPushPermission
+} from '../../utils/gateNotifications';
 import { ShimmerCards, ShimmerDashboard, useCappedShimmer } from '../common/Shimmer';
 import { ShieldAlert, Settings, BellRing, Check, X, ShieldCheck } from 'lucide-react';
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [decidingAlert, setDecidingAlert] = useState(false);
+  const [pushPerm, setPushPerm] = useState(() => getResidentPushPermission());
+  const [pushBannerDismissed, setPushBannerDismissed] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
   const { currentUser } = useAuth();
   const { activeGateAlert, dismissGateAlert, decideVisitor, isInitialLoading } = useHousehold();
   const showShimmer = useCappedShimmer(isInitialLoading, 3000);
   const { addToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const onPermChange = (e) => {
+      if (e?.detail) setPushPerm(e.detail);
+      else setPushPerm(getResidentPushPermission());
+    };
+    window.addEventListener('bee:push-perm-updated', onPermChange);
+    return () => window.removeEventListener('bee:push-perm-updated', onPermChange);
+  }, []);
+
+  const handleEnableBackgroundPush = async () => {
+    if (enablingPush) return;
+    setEnablingPush(true);
+    try {
+      const perm = await requestResidentPushPermission({
+        restBase: residentApi.REST_API_BASE,
+        token: residentApi.getAccessToken(),
+        propertyId: currentUser?.propertyId || '',
+        householdId: currentUser?.householdId || '',
+        flatNumber: currentUser?.flatNumber || ''
+      });
+      setPushPerm(perm);
+      window.dispatchEvent(new CustomEvent('bee:push-perm-updated', { detail: perm }));
+      if (perm === 'granted') {
+        addToast?.('Background Gate Push Notifications enabled!', 'success');
+      } else if (perm === 'denied') {
+        addToast?.('Notification permission blocked in browser settings.', 'warning');
+      }
+    } finally {
+      setEnablingPush(false);
+    }
+  };
 
   const isPrivacyRestricted = Boolean(currentUser?.isOwnerPrivacyRestricted) && location.pathname !== '/profile';
 
@@ -58,6 +98,41 @@ export default function Layout() {
         <Navbar />
 
         <main className="flex-1 px-3 sm:px-4 lg:pl-4 lg:pr-5 xl:pl-5 xl:pr-6 pt-2 sm:pt-2.5 pb-24 sm:pb-6 lg:pb-10 w-full">
+          {!isPrivacyRestricted && pushPerm === 'default' && !pushBannerDismissed && (
+            <div className="mb-3 rounded-2xl glass-card border border-blue-200/80 bg-blue-50/75 dark:bg-slate-900/70 px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+                  <BellRing className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    Enable Background Gate Push Alerts
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                    Receive visitor &amp; delivery gate pass alerts on your phone even when the app is closed.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={enablingPush}
+                  onClick={handleEnableBackgroundPush}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  {enablingPush ? 'Enabling...' : 'Allow'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPushBannerDismissed(true)}
+                  className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-200/60 flex items-center justify-center cursor-pointer"
+                  aria-label="Dismiss push prompt"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           {isPrivacyRestricted ? (
             <div className="max-w-xl mx-auto mt-8 p-6 rounded-3xl glass-card border border-amber-200/80 shadow-glass text-center space-y-4">
               <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center">

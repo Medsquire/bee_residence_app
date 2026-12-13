@@ -6,7 +6,10 @@ import { generateTicketId, generateId, generateOtp } from '../utils/formatters';
 import {
   initResidentAudioUnlock,
   playDoorbellChime,
-  sendResidentPushNotification
+  registerResidentPushServiceWorker,
+  sendResidentPushNotification,
+  subscribeResidentWebPush,
+  syncResidentAuthToSw
 } from '../utils/gateNotifications';
 
 // Storage key for local-only state (service requests, visitors, gate passes backed by API are always fresh)
@@ -637,6 +640,18 @@ export function HouseholdProvider({ children }) {
 
   useEffect(() => {
     if (!activeUserKey || !residentApi.getAccessToken()) return undefined;
+    registerResidentPushServiceWorker();
+    syncResidentAuthToSw({
+      token: residentApi.getAccessToken(),
+      restBase: residentApi.REST_API_BASE
+    });
+    subscribeResidentWebPush({
+      restBase: residentApi.REST_API_BASE,
+      token: residentApi.getAccessToken(),
+      propertyId: currentUserRef.current?.propertyId || '',
+      householdId: currentUserRef.current?.householdId || '',
+      flatNumber: currentUserRef.current?.flatNumber || ''
+    });
     if (!hasLoadedOnceRef.current) setIsInitialLoading(true);
     refreshBackendData();
     const timer = setInterval(() => {
