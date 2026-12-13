@@ -39,6 +39,8 @@ export function HouseholdProvider({ children }) {
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
   const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(() => Boolean(residentApi.getAccessToken()));
+  const hasLoadedOnceRef = useRef(false);
   const [activeGateAlert, setActiveGateAlert] = useState(null);
   const seenVisitorRingsRef = useRef({});
   const seenPendingIdsRef = useRef(null);
@@ -625,6 +627,8 @@ export function HouseholdProvider({ children }) {
     } catch { /* background refresh, fail silently */ }
     finally {
       backendRefreshInFlightRef.current = false;
+      hasLoadedOnceRef.current = true;
+      setIsInitialLoading(false);
       setIsLoadingBackend(false);
     }
   }, []);
@@ -633,6 +637,7 @@ export function HouseholdProvider({ children }) {
 
   useEffect(() => {
     if (!activeUserKey || !residentApi.getAccessToken()) return undefined;
+    if (!hasLoadedOnceRef.current) setIsInitialLoading(true);
     refreshBackendData();
     const timer = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
@@ -1157,6 +1162,7 @@ export function HouseholdProvider({ children }) {
     flatTenancies,
     submitTenantRequest,
     isLoadingBackend,
+    isInitialLoading,
     refreshBackendData,
     addServiceRequest,
     closeServiceRequest,

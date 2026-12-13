@@ -8,13 +8,15 @@ import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
 import { submitVisitorDecision } from '../../utils/visitorActions';
 import { playDoorbellChime } from '../../utils/gateNotifications';
+import { ShimmerCards, ShimmerDashboard, useCappedShimmer } from '../common/Shimmer';
 import { ShieldAlert, Settings, BellRing, Check, X, ShieldCheck } from 'lucide-react';
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [decidingAlert, setDecidingAlert] = useState(false);
   const { currentUser } = useAuth();
-  const { activeGateAlert, dismissGateAlert, decideVisitor } = useHousehold();
+  const { activeGateAlert, dismissGateAlert, decideVisitor, isInitialLoading } = useHousehold();
+  const showShimmer = useCappedShimmer(isInitialLoading, 3000);
   const { addToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -78,6 +80,12 @@ export default function Layout() {
                 <span>Manage Tenant in Profile &amp; Settings</span>
               </button>
             </div>
+          ) : showShimmer ? (
+            location.pathname === '/dashboard' ? (
+              <ShimmerDashboard kpiCount={5} cardCount={3} />
+            ) : (
+              <ShimmerCards count={4} withImage={location.pathname === '/club-access'} />
+            )
           ) : (
             <Outlet />
           )}
