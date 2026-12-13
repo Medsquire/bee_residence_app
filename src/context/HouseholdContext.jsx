@@ -119,42 +119,54 @@ export function HouseholdProvider({ children }) {
   }, []);
 
   // ── Backend hydration ───────────────────────────────────────────────────
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const syncProfileRef = useRef(syncProfile);
+  syncProfileRef.current = syncProfile;
+  const backendRefreshInFlightRef = useRef(false);
+
   const refreshBackendData = useCallback(async () => {
+    const hasToken = Boolean(residentApi.getAccessToken());
+    if (!hasToken || backendRefreshInFlightRef.current) {
+      if (!hasToken) setIsLoadingBackend(false);
+      return;
+    }
+    backendRefreshInFlightRef.current = true;
     setIsLoadingBackend(true);
     try {
-      const hasToken = Boolean(residentApi.getAccessToken());
+      const userSnapshot = currentUserRef.current;
       const hhState = dataRef.current.household || {};
-      const activePropertyId = currentUser?.propertyId || hhState.propertyId || '';
-      const activeHouseholdId = currentUser?.householdId || hhState.householdId || '';
+      const activePropertyId = userSnapshot?.propertyId || hhState.propertyId || '';
+      const activeHouseholdId = userSnapshot?.householdId || hhState.householdId || '';
       const activeFlatId =
-        currentUser?.flatId ||
+        userSnapshot?.flatId ||
         hhState.flatId ||
         (String(activeHouseholdId).startsWith('flat-') ? String(activeHouseholdId).slice(5) : '');
-      const activeFlatNumber = currentUser?.flatNumber || hhState.flatNumber || '';
+      const activeFlatNumber = userSnapshot?.flatNumber || hhState.flatNumber || '';
 
       const [meRes, srRes, maintRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
-        hasToken ? residentApi.getMe() : Promise.resolve(null),
-        hasToken ? residentApi.getServiceRequests() : Promise.resolve(null),
+        residentApi.getMe(),
+        residentApi.getServiceRequests(),
         residentApi.getMaintenanceRequests().catch(() => null),
-        hasToken ? residentApi.getGatePasses() : Promise.resolve(null),
-        hasToken ? residentApi.getGatePassRequests() : Promise.resolve(null),
+        residentApi.getGatePasses(),
+        residentApi.getGatePassRequests(),
         residentApi.getAmenities(undefined, activePropertyId || undefined),
         residentApi.getAmenityBookings(activePropertyId || undefined),
         residentApi.getAnnouncements(),
         residentApi.getNotifications(),
         residentApi.getVehicles(),
         residentApi.getPets(),
-        hasToken && activePropertyId
+        activePropertyId
           ? residentApi.getResidents(activePropertyId, activeFlatId || undefined)
           : Promise.resolve(null),
-        hasToken && activePropertyId && activeFlatId
+        activePropertyId && activeFlatId
           ? residentApi.getFlatTenancies(activePropertyId, activeFlatId)
           : Promise.resolve(null)
       ]);
 
-      const liveMe = meRes.status === 'fulfilled' && meRes.value ? meRes.value : currentUser;
+      const liveMe = meRes.status === 'fulfilled' && meRes.value ? meRes.value : userSnapshot;
       if (meRes.status === 'fulfilled' && meRes.value) {
-        syncProfile(meRes.value);
+        syncProfileRef.current?.(meRes.value);
       }
       const isPrivacyLocked = Boolean(liveMe?.isOwnerPrivacyRestricted);
 
@@ -612,18 +624,23 @@ export function HouseholdProvider({ children }) {
       }
     } catch { /* background refresh, fail silently */ }
     finally {
+      backendRefreshInFlightRef.current = false;
       setIsLoadingBackend(false);
     }
-  }, [currentUser, syncProfile]);
+  }, []);
+
+  const activeUserKey = currentUser?.userId || currentUser?.id || '';
 
   useEffect(() => {
+    if (!activeUserKey || !residentApi.getAccessToken()) return undefined;
     refreshBackendData();
-    if (!residentApi.getAccessToken()) return undefined;
     const timer = setInterval(() => {
-      refreshBackendData();
-    }, 4000);
+      if (typeof document === 'undefined' || !document.hidden) {
+        refreshBackendData();
+      }
+    }, 15000);
     return () => clearInterval(timer);
-  }, [refreshBackendData, currentUser]);
+  }, [activeUserKey, refreshBackendData]);
 
   // ── Visitor decisions (backed by live REST security-decision API) ───────
   const decideVisitor = useCallback(async (visitorId, decision, note = '', user) => {

@@ -170,6 +170,8 @@ export async function refreshAccessToken() {
   return inFlightRefresh;
 }
 
+const inFlightGetRequests = new Map();
+
 async function restRequest(path, options = {}) {
   if (!REST_API_BASE) {
     throw buildError('REST API base URL is not configured.', 0);
@@ -183,6 +185,7 @@ async function restRequest(path, options = {}) {
     skipRefresh = false,
     _retried = false
   } = options;
+  const upperMethod = String(method || 'GET').toUpperCase();
 
   const requestHeaders = {
     ...headers
@@ -196,40 +199,56 @@ async function restRequest(path, options = {}) {
     requestBody = typeof body === 'string' ? body : JSON.stringify(body);
   }
 
+  let token = '';
   if (auth) {
-    const token = getAccessToken();
+    token = getAccessToken();
     if (token) {
       requestHeaders.Authorization = `Bearer ${token}`;
     }
   }
 
-  const response = await fetch(`${REST_API_BASE}${path}`, {
-    method,
-    headers: requestHeaders,
-    ...(requestBody !== undefined ? { body: requestBody } : {})
-  });
-
-  if (response.status === 401) {
-    if (auth && !skipRefresh && !_retried && getRefreshToken()) {
-      await refreshAccessToken();
-      return restRequest(path, { ...options, _retried: true });
-    }
-    if (auth && !skipRefresh) {
-      emitAuthExpired();
-    }
+  const url = `${REST_API_BASE}${path}`;
+  const dedupeKey = upperMethod === 'GET' && !_retried ? `REST:${url}:${token || 'anon'}` : '';
+  if (dedupeKey && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey);
   }
 
-  const payload = await parseJsonSafe(response);
+  const exec = (async () => {
+    const response = await fetch(url, {
+      method: upperMethod,
+      headers: requestHeaders,
+      ...(requestBody !== undefined ? { body: requestBody } : {})
+    });
 
-  if (!response.ok || payload?.success === false) {
-    throw buildError(
-      extractErrorMessage(payload, `Request failed with status ${response.status}`),
-      response.status,
-      payload
-    );
+    if (response.status === 401) {
+      if (auth && !skipRefresh && !_retried && getRefreshToken()) {
+        await refreshAccessToken();
+        return restRequest(path, { ...options, _retried: true });
+      }
+      if (auth && !skipRefresh) {
+        emitAuthExpired();
+      }
+    }
+
+    const payload = await parseJsonSafe(response);
+
+    if (!response.ok || payload?.success === false) {
+      throw buildError(
+        extractErrorMessage(payload, `Request failed with status ${response.status}`),
+        response.status,
+        payload
+      );
+    }
+
+    return payload;
+  })();
+
+  if (dedupeKey) {
+    inFlightGetRequests.set(dedupeKey, exec);
+    exec.finally(() => inFlightGetRequests.delete(dedupeKey));
   }
 
-  return payload;
+  return exec;
 }
 
 async function webRequest(path, options = {}) {
@@ -238,10 +257,12 @@ async function webRequest(path, options = {}) {
   }
 
   const { method = 'GET', body, headers = {}, auth = true } = options;
+  const upperMethod = String(method || 'GET').toUpperCase();
   const requestHeaders = { ...headers };
 
+  let token = '';
   if (auth) {
-    const token = getAccessToken();
+    token = getAccessToken();
     if (token && !requestHeaders.Authorization) {
       requestHeaders.Authorization = `Bearer ${token}`;
     }
@@ -255,23 +276,38 @@ async function webRequest(path, options = {}) {
     requestBody = typeof body === 'string' ? body : JSON.stringify(body);
   }
 
-  const response = await fetch(`${WEB_API_BASE}${path}`, {
-    method,
-    headers: requestHeaders,
-    ...(requestBody !== undefined ? { body: requestBody } : {})
-  });
-
-  const payload = await parseJsonSafe(response);
-
-  if (!response.ok || payload?.success === false) {
-    throw buildError(
-      extractErrorMessage(payload, `Web API request failed with status ${response.status}`),
-      response.status,
-      payload
-    );
+  const url = `${WEB_API_BASE}${path}`;
+  const dedupeKey = upperMethod === 'GET' ? `WEB:${url}:${token || 'anon'}` : '';
+  if (dedupeKey && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey);
   }
 
-  return payload;
+  const exec = (async () => {
+    const response = await fetch(url, {
+      method: upperMethod,
+      headers: requestHeaders,
+      ...(requestBody !== undefined ? { body: requestBody } : {})
+    });
+
+    const payload = await parseJsonSafe(response);
+
+    if (!response.ok || payload?.success === false) {
+      throw buildError(
+        extractErrorMessage(payload, `Web API request failed with status ${response.status}`),
+        response.status,
+        payload
+      );
+    }
+
+    return payload;
+  })();
+
+  if (dedupeKey) {
+    inFlightGetRequests.set(dedupeKey, exec);
+    exec.finally(() => inFlightGetRequests.delete(dedupeKey));
+  }
+
+  return exec;
 }
 
 function generateIdempotencyKey(prefix = 'idemp') {
