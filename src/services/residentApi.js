@@ -449,6 +449,25 @@ export const residentApi = {
     });
   },
 
+  async reopenServiceRequest(id, body = {}) {
+    return restRequest(`/api/v1/service-requests/${encodeURIComponent(id)}/reopen`, {
+      method: 'POST',
+      body
+    });
+  },
+
+  async getMaintenanceRequests(params = {}) {
+    const query = new URLSearchParams({ page: '1', pageSize: '100', ...params }).toString();
+    return webRequest(`/api/Maintenance?${query}`, { method: 'GET', auth: false });
+  },
+
+  async updateMaintenanceStatus(id, status) {
+    return webRequest(`/api/Maintenance/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: { status }
+    });
+  },
+
   // -------------------------------------------------------------
   // Property Info & Media Upload (web_apis)
   // -------------------------------------------------------------

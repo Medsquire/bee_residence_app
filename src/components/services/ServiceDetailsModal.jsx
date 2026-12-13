@@ -20,7 +20,8 @@ import {
   ChevronRight,
   AlertTriangle,
   CheckCheck,
-  MapPin
+  MapPin,
+  RotateCcw
 } from 'lucide-react';
 
 const STATUS_STEPS = ['Submitted', 'Assigned', 'In Progress', 'Completed', 'Closed'];
@@ -32,7 +33,8 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
     advanceServiceStatus,
     holdServiceRequest,
     resumeServiceRequest,
-    closeServiceRequest
+    closeServiceRequest,
+    reopenServiceRequest
   } = useHousehold();
   const { addToast } = useToast();
   const [selectedPhoto, setSelectedPhoto] = useState(null);
@@ -93,12 +95,38 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
     });
   };
 
-  const handleCloseTicket = () => {
-    closeServiceRequest(ticket.id, currentUser);
+  const handleCloseTicket = async () => {
+    const res = await closeServiceRequest(ticket.id, currentUser);
+    if (res?.success === false) {
+      addToast({
+        title: 'Unable to Close Ticket',
+        message: res.error || 'Failed to close service request.',
+        type: 'error'
+      });
+      return;
+    }
     addToast({
       title: 'Ticket Closed',
       message: `Ticket ${ticket.id} has been verified and closed.`,
       type: 'success'
+    });
+    onClose();
+  };
+
+  const handleReopenTicket = async () => {
+    const res = await reopenServiceRequest(ticket.id, 'Resident reported remaining issue / correction needed.');
+    if (res?.success === false) {
+      addToast({
+        title: 'Unable to Reopen Ticket',
+        message: res.error || 'Failed to reopen service request.',
+        type: 'error'
+      });
+      return;
+    }
+    addToast({
+      title: 'Ticket Reopened',
+      message: `Ticket ${ticket.id} was sent back to the technician for corrections.`,
+      type: 'info'
     });
     onClose();
   };
@@ -380,16 +408,26 @@ export default function ServiceDetailsModal({ ticket, isOpen, onClose }) {
           {/* Footer Actions */}
           <div className="pt-3 border-t border-blue-100/70 dark:border-slate-700/70">
             <div className="flex items-center justify-end gap-2.5 p-1.5 rounded-2xl bg-blue-50/45 dark:bg-slate-800/55 backdrop-blur-md border border-white/85 dark:border-slate-700/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
-              {/* Close Ticket if Completed */}
+              {/* Close or Reopen Ticket if Completed */}
               {ticket.status === 'Completed' && (
-                <button
-                  type="button"
-                  onClick={handleCloseTicket}
-                  className="flex-1 h-10 px-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white font-semibold text-xs shadow-md shadow-emerald-500/25 hover:from-emerald-700 hover:to-teal-600 inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
-                >
-                  <CheckCheck className="w-4 h-4" />
-                  <span>Verify & Close Ticket</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCloseTicket}
+                    className="flex-1 h-10 px-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white font-semibold text-xs shadow-md shadow-emerald-500/25 hover:from-emerald-700 hover:to-teal-600 inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <CheckCheck className="w-4 h-4" />
+                    <span>Verify &amp; Close Ticket</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReopenTicket}
+                    className="h-10 px-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reopen (Needs Fix)</span>
+                  </button>
+                </>
               )}
 
               {/* Put On Hold if active */}

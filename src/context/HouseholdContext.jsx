@@ -121,9 +121,10 @@ export function HouseholdProvider({ children }) {
         (String(activeHouseholdId).startsWith('flat-') ? String(activeHouseholdId).slice(5) : '');
       const activeFlatNumber = currentUser?.flatNumber || hhState.flatNumber || '';
 
-      const [meRes, srRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
+      const [meRes, srRes, maintRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
         hasToken ? residentApi.getMe() : Promise.resolve(null),
         hasToken ? residentApi.getServiceRequests() : Promise.resolve(null),
+        residentApi.getMaintenanceRequests().catch(() => null),
         hasToken ? residentApi.getGatePasses() : Promise.resolve(null),
         hasToken ? residentApi.getGatePassRequests() : Promise.resolve(null),
         residentApi.getAmenities(undefined, activePropertyId || undefined),
@@ -190,13 +191,44 @@ export function HouseholdProvider({ children }) {
           CANCELLED: 'Cancelled',
           REJECTED: 'Cancelled'
         };
+        const sqlPayload = maintRes?.status === 'fulfilled' ? maintRes.value : null;
+        const sqlRows = Array.isArray(sqlPayload?.data?.items)
+          ? sqlPayload.data.items
+          : Array.isArray(sqlPayload?.data)
+            ? sqlPayload.data
+            : [];
+        const sqlByTicket = new Map();
+        sqlRows.forEach((m) => {
+          if (m?.ticketNumber) sqlByTicket.set(String(m.ticketNumber).toUpperCase(), m);
+        });
+        const statusRank = (s = '') => {
+          const k = String(s || '').trim().toLowerCase();
+          if (k === 'closed') return 5;
+          if (k === 'completed' || k === 'resolved') return 4;
+          if (k === 'in progress' || k === 'on hold') return 3;
+          if (k === 'assigned') return 2;
+          return 1;
+        };
+
+        const seenCaseIds = new Set();
         const normalizedItems = rawItems.map((sr) => {
           const scope = sr.property?.complaintScope || sr.complaintScope || 'INDIVIDUAL_UNIT';
           const isCommon = String(scope).toLowerCase().includes('common');
           const rawStatus = sr.status || 'PENDING';
-          const mappedStatus = isCommon && rawStatus !== 'CLOSED'
+          let mappedStatus = isCommon && rawStatus !== 'CLOSED'
             ? 'Submitted'
             : (statusMap[rawStatus] || rawStatus);
+          const matchedSql = sr.caseOrderId ? sqlByTicket.get(String(sr.caseOrderId).toUpperCase()) : null;
+          if (matchedSql) {
+            seenCaseIds.add(String(matchedSql.ticketNumber || '').toUpperCase());
+            if (!isCommon) {
+              const sqlRaw = String(matchedSql.status || '').trim();
+              const sqlUi = sqlRaw.toLowerCase() === 'reported' ? 'Submitted' : (sqlRaw === 'Resolved' ? 'Completed' : sqlRaw);
+              if (statusRank(sqlUi) > statusRank(mappedStatus)) {
+                mappedStatus = sqlUi;
+              }
+            }
+          }
           const aptName = sr.property?.apartmentName || sr.apartmentName || '';
           const towName = sr.property?.tower && sr.property.tower !== 'Common Area' ? sr.property.tower : '';
           const metaType = String(sr.metadata?.commonAreaType || '').toUpperCase();
@@ -210,6 +242,7 @@ export function HouseholdProvider({ children }) {
           return {
             ...sr,
             id: sr.publicId || sr.id || sr._id,
+            caseOrderId: sr.caseOrderId || matchedSql?.ticketNumber || '',
             category: sr.classification?.category || sr.category || 'Other Maintenance',
             complaintScope: isCommon ? 'Common Area' : 'INDIVIDUAL_UNIT',
             commonAreaType,
@@ -223,6 +256,38 @@ export function HouseholdProvider({ children }) {
             thankYouMessage: sr.thankYouMessage || (isCommon && mappedStatus === 'Closed' ? 'Thank you! Your common area request has been completed.' : '')
           };
         });
+
+        // Include SQL Maintenance tickets matched to this resident's flat when not yet mirrored in Mongo
+        const myFlat = String(activeFlatNumber || '').trim().toLowerCase();
+        const myName = String(liveMe?.name || currentUser?.name || '').trim().toLowerCase();
+        sqlRows.forEach((m) => {
+          const tKey = String(m?.ticketNumber || '').toUpperCase();
+          if (!tKey || seenCaseIds.has(tKey)) return;
+          const mFlat = String(m?.flatNumber || '').trim().toLowerCase();
+          const mReported = String(m?.reportedBy || '').trim().toLowerCase();
+          const flatMatch = myFlat && mFlat && mFlat === myFlat;
+          const nameMatch = myName && mReported && (mReported === myName || mReported.includes(myName));
+          if (!flatMatch && !nameMatch) return;
+          const mStatusRaw = String(m.status || 'Reported').trim();
+          const mStatus = mStatusRaw.toLowerCase() === 'reported' ? 'Submitted' : (mStatusRaw === 'Resolved' ? 'Completed' : mStatusRaw);
+          normalizedItems.push({
+            id: m.ticketNumber || String(m.id),
+            caseOrderId: m.ticketNumber || '',
+            title: m.title || m.category || 'Service Request',
+            description: m.description || '',
+            category: m.category || 'Other Maintenance',
+            complaintScope: 'INDIVIDUAL_UNIT',
+            apartmentName: m.apartmentName || '',
+            tower: m.blockName || '',
+            placeName: m.locationDescription || '',
+            urgency: m.priority === 'Urgent' ? 'Urgent' : 'Normal',
+            preferredDate: m.scheduledDate || '',
+            preferredTimeSlot: m.scheduledTime || '',
+            createdAt: m.createdAt || m.reportedDate || '',
+            status: mStatus,
+          });
+        });
+
         setServiceRequests(normalizedItems);
 
         // Ensure Resident gets a clean "Thank you" notification for closed Common Area requests
@@ -610,13 +675,37 @@ export function HouseholdProvider({ children }) {
 
   const closeServiceRequest = useCallback(async (id) => {
     try {
-      await residentApi.closeServiceRequest(id);
+      const matched = serviceRequests.find((s) => s.id === id || s.publicId === id || s.caseOrderId === id);
+      const caseKey = matched?.caseOrderId || (/^(CO-|MNT-)/i.test(String(id || '')) ? id : '');
+      if (String(id).startsWith('SR-') || matched?.publicId) {
+        await residentApi.closeServiceRequest(matched?.publicId || id);
+      }
+      if (caseKey) {
+        await residentApi.updateMaintenanceStatus(caseKey, 'Closed').catch(() => {});
+      }
       await refreshBackendData();
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message };
     }
-  }, [refreshBackendData]);
+  }, [serviceRequests, refreshBackendData]);
+
+  const reopenServiceRequest = useCallback(async (id, reason = 'Issue not resolved; reopened by resident.') => {
+    try {
+      const matched = serviceRequests.find((s) => s.id === id || s.publicId === id || s.caseOrderId === id);
+      const caseKey = matched?.caseOrderId || (/^(CO-|MNT-)/i.test(String(id || '')) ? id : '');
+      if (String(id).startsWith('SR-') || matched?.publicId) {
+        await residentApi.reopenServiceRequest(matched?.publicId || id, { reason });
+      }
+      if (caseKey) {
+        await residentApi.updateMaintenanceStatus(caseKey, 'In Progress').catch(() => {});
+      }
+      await refreshBackendData();
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message };
+    }
+  }, [serviceRequests, refreshBackendData]);
 
   // ── Gate passes (backed by API) ─────────────────────────────────────────
   const createPassRequest = useCallback(async (passData) => {
@@ -1007,6 +1096,7 @@ export function HouseholdProvider({ children }) {
     refreshBackendData,
     addServiceRequest,
     closeServiceRequest,
+    reopenServiceRequest,
     createPassRequest,
     revokePass,
     approvePassRequest,
