@@ -48,14 +48,23 @@ export function ToastProvider({ children }) {
 
       const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const duration = normalized.duration ?? 4500;
+      const now = Date.now();
+      const isAuto201 = Boolean(normalized.isAuto201);
       const newToast = {
         id,
         title: normalized.title || '',
         message: normalized.message || '',
-        type: TOAST_STYLES[normalized.type] ? normalized.type : 'info'
+        type: TOAST_STYLES[normalized.type] ? normalized.type : 'info',
+        isAuto201,
+        createdAt: now
       };
 
-      setToasts((prev) => [...prev.slice(-4), newToast]);
+      setToasts((prev) => {
+        const cleaned = !isAuto201
+          ? prev.filter((t) => !(t.isAuto201 && now - (t.createdAt || 0) < 800))
+          : prev;
+        return [...cleaned.slice(-4), newToast];
+      });
 
       if (duration > 0) {
         const timer = setTimeout(() => {
@@ -68,6 +77,20 @@ export function ToastProvider({ children }) {
     },
     [removeToast]
   );
+
+  useEffect(() => {
+    const handleCreated201 = (event) => {
+      const msg = event?.detail?.message || 'Created successfully (201).';
+      addToast({
+        title: 'Created (201)',
+        message: msg,
+        type: 'success',
+        isAuto201: true
+      });
+    };
+    window.addEventListener('bee:created-201', handleCreated201);
+    return () => window.removeEventListener('bee:created-201', handleCreated201);
+  }, [addToast]);
 
   useEffect(() => {
     const timers = timersRef.current;

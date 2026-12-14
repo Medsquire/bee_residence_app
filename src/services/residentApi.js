@@ -172,6 +172,37 @@ export async function refreshAccessToken() {
 
 const inFlightGetRequests = new Map();
 
+function deriveCreatedMessage(url, payload) {
+  const rawMsg =
+    payload?.message ||
+    payload?.data?.message ||
+    payload?.data?.title ||
+    '';
+  if (rawMsg && typeof rawMsg === 'string' && rawMsg.trim() && rawMsg.trim().toLowerCase() !== 'success') {
+    return rawMsg.trim();
+  }
+  const cleanPath = String(url || '').split('?')[0].toLowerCase();
+  if (cleanPath.includes('/gate-pass')) return 'Gate pass created successfully.';
+  if (cleanPath.includes('/access-requests')) return 'Access request created successfully.';
+  if (cleanPath.includes('/service-requests') || cleanPath.includes('/maintenance')) return 'Service request created successfully.';
+  if (cleanPath.includes('/bookings')) return 'Booking created successfully.';
+  if (cleanPath.includes('/members')) return 'Member added successfully.';
+  if (cleanPath.includes('/vehicles')) return 'Vehicle added successfully.';
+  if (cleanPath.includes('/pets')) return 'Pet added successfully.';
+  return 'Created successfully (201).';
+}
+
+function notifyCreated201(response, payload, url) {
+  if (typeof window === 'undefined') return;
+  if (response?.status !== 201 && Number(payload?.statusCode) !== 201) return;
+  const message = deriveCreatedMessage(url, payload);
+  window.dispatchEvent(
+    new CustomEvent('bee:created-201', {
+      detail: { message, status: response?.status || 201, url }
+    })
+  );
+}
+
 async function restRequest(path, options = {}) {
   if (!REST_API_BASE) {
     throw buildError('REST API base URL is not configured.', 0);
@@ -240,6 +271,7 @@ async function restRequest(path, options = {}) {
       );
     }
 
+    notifyCreated201(response, payload, url);
     return payload;
   })();
 
@@ -299,6 +331,7 @@ async function webRequest(path, options = {}) {
       );
     }
 
+    notifyCreated201(response, payload, url);
     return payload;
   })();
 
