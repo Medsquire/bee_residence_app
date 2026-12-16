@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import residentApi from '../services/residentApi';
+import { createResidentGateSocket } from '../services/gateSocket';
 import { useAuth } from './AuthContext';
 import { loadFromStorage, saveToStorage } from '../utils/storage';
 import { generateTicketId, generateId, generateOtp } from '../utils/formatters';
@@ -31,6 +32,37 @@ function savePassSecret(passId, secretObj) {
     existing[passId] = secretObj;
     localStorage.setItem(PASS_SECRET_CACHE_KEY, JSON.stringify(existing));
   } catch { /* ignore */ }
+}
+
+function normalizeAccessRequestToVisitor(r) {
+  if (!r || typeof r !== 'object') return null;
+  const linkedPass = r.issuedPassId && typeof r.issuedPassId === 'object' ? r.issuedPassId : null;
+  const rawStatus = String(r.status || 'PENDING_APPROVAL').toUpperCase();
+  let uiStatus = 'Pending';
+  if (rawStatus === 'REJECTED') uiStatus = 'Rejected';
+  else if (linkedPass?.checkedOutAt || linkedPass?.status === 'USED') uiStatus = 'Completed';
+  else if (rawStatus === 'APPROVED' || rawStatus === 'ISSUED') uiStatus = 'Approved';
+  return {
+    id: r.publicId || r._id,
+    accessRequestId: r.publicId || r._id,
+    passPublicId: linkedPass?.publicId || '',
+    name: r.visitor?.name || 'Visitor',
+    phone: r.visitor?.phone || '',
+    company: r.visitor?.organization || '',
+    category: r.visitor?.category === 'DELIVERY' ? 'Courier' : 'Friends',
+    purpose: r.visitor?.purpose || 'Visitor Arrival',
+    vehicleNumber: r.visitor?.vehicleNumber || '',
+    photo: r.visitor?.photoUrl || '',
+    propertyId: r.propertyId,
+    apartmentName: r.apartmentName || '',
+    flatNumber: r.flatNumber || '',
+    gate: r.accessGate || 'Main Gate',
+    arrivedAt: r.createdAt || new Date().toISOString(),
+    status: uiStatus,
+    decisionBy: r.approval?.approverId || '',
+    ringCount: Number(r.ringCount || 0),
+    lastRingAt: r.lastRingAt || null
+  };
 }
 
 const HouseholdContext = createContext(null);
@@ -388,35 +420,8 @@ export function HouseholdProvider({ children }) {
               : [];
         normalizedVisitors = rawReqs
           .filter((r) => r.requestType === 'SECURITY_ARRIVAL' || r.source?.application === 'SECURITY')
-          .map((r) => {
-            const linkedPass = r.issuedPassId && typeof r.issuedPassId === 'object' ? r.issuedPassId : null;
-            const rawStatus = String(r.status || 'PENDING_APPROVAL').toUpperCase();
-            let uiStatus = 'Pending';
-            if (rawStatus === 'REJECTED') uiStatus = 'Rejected';
-            else if (linkedPass?.checkedOutAt || linkedPass?.status === 'USED') uiStatus = 'Completed';
-            else if (rawStatus === 'APPROVED' || rawStatus === 'ISSUED') uiStatus = 'Approved';
-            return {
-              id: r.publicId || r._id,
-              accessRequestId: r.publicId || r._id,
-              passPublicId: linkedPass?.publicId || '',
-              name: r.visitor?.name || 'Visitor',
-              phone: r.visitor?.phone || '',
-              company: r.visitor?.organization || '',
-              category: r.visitor?.category === 'DELIVERY' ? 'Courier' : 'Friends',
-              purpose: r.visitor?.purpose || 'Visitor Arrival',
-              vehicleNumber: r.visitor?.vehicleNumber || '',
-              photo: r.visitor?.photoUrl || '',
-              propertyId: r.propertyId,
-              apartmentName: r.apartmentName || '',
-              flatNumber: r.flatNumber || '',
-              gate: r.accessGate || 'Main Gate',
-              arrivedAt: r.createdAt || new Date().toISOString(),
-              status: uiStatus,
-              decisionBy: r.approval?.approverId || '',
-              ringCount: Number(r.ringCount || 0),
-              lastRingAt: r.lastRingAt || null
-            };
-          });
+          .map(normalizeAccessRequestToVisitor)
+          .filter(Boolean);
 
         // Notify, ring doorbell, and send browser push notification on new gate arrival or security ring
         const alertNotifs = [];
@@ -638,29 +643,295 @@ export function HouseholdProvider({ children }) {
 
   const activeUserKey = currentUser?.userId || currentUser?.id || '';
 
+  const applyGateRequestAlerts = useCallback((normalizedList = []) => {
+    const alertNotifs = [];
+    const hasRingBaseline = Object.keys(seenVisitorRingsRef.current).length > 0;
+    const hadPendingBaseline = seenPendingIdsRef.current !== null;
+    const nextPendingSet = new Set(seenPendingIdsRef.current || []);
+    let latestTriggeredAlert = null;
+
+    normalizedList.forEach((v) => {
+      const prevCount = seenVisitorRingsRef.current[v.id] ?? 0;
+      const isRing = v.status === 'Pending' && v.ringCount > prevCount && (hasRingBaseline || v.lastRingAt);
+      const isNewArrival =
+        v.status === 'Pending' && hadPendingBaseline && !seenPendingIdsRef.current.has(v.id);
+
+      if (v.status === 'Pending') {
+        nextPendingSet.add(v.id);
+      } else {
+        nextPendingSet.delete(v.id);
+      }
+
+      if (isRing || isNewArrival) {
+        const title = isRing
+          ? `Security Gate Ring — ${v.name}`
+          : `Visitor at ${v.gate} — ${v.name}`;
+        const message = `${v.name}${v.company ? ` (${v.company})` : ''} is waiting at ${v.gate} for Flat ${v.flatNumber || ''}. Allow or deny entry.`;
+        alertNotifs.push({
+          id: isRing ? `ring-${v.id}-${v.ringCount}` : `arrival-${v.id}`,
+          title,
+          message,
+          category: 'Visitors',
+          link: '/visitors',
+          timestamp: v.lastRingAt || v.arrivedAt || new Date().toISOString(),
+          isRead: false
+        });
+        latestTriggeredAlert = {
+          visitor: v,
+          isRing,
+          ringCount: v.ringCount,
+          triggeredAt: Date.now()
+        };
+        sendResidentPushNotification({
+          title,
+          body: message,
+          tag: `bee-gate-${v.id}`,
+          onClick: () => {
+            if (window.location.pathname !== '/visitors') {
+              window.history.pushState({}, '', '/visitors');
+            }
+          }
+        });
+      }
+      seenVisitorRingsRef.current[v.id] = Math.max(prevCount, v.ringCount || 0);
+    });
+
+    seenPendingIdsRef.current = nextPendingSet;
+
+    if (latestTriggeredAlert) {
+      playDoorbellChime(latestTriggeredAlert.isRing ? 'ring' : 'arrival');
+      setActiveGateAlert(latestTriggeredAlert);
+    }
+
+    if (alertNotifs.length > 0) {
+      setData((prev) => {
+        const existing = new Set((prev.notifications || []).map((n) => n.id));
+        const fresh = alertNotifs.filter((n) => !existing.has(n.id));
+        return fresh.length > 0
+          ? { ...prev, notifications: [...fresh, ...(prev.notifications || [])] }
+          : prev;
+      });
+    }
+  }, []);
+
+  const syncPendingGateRequestsOnce = useCallback(async () => {
+    if (!residentApi.getAccessToken()) return;
+    try {
+      const reqPayload = await residentApi.getGatePassRequests(50);
+      const rawReqs = Array.isArray(reqPayload?.data?.items)
+        ? reqPayload.data.items
+        : Array.isArray(reqPayload?.data)
+          ? reqPayload.data
+          : Array.isArray(reqPayload)
+            ? reqPayload
+            : [];
+      const normalized = rawReqs
+        .filter((r) => r.requestType === 'SECURITY_ARRIVAL' || r.source?.application === 'SECURITY')
+        .map(normalizeAccessRequestToVisitor)
+        .filter(Boolean);
+
+      setData((prev) => ({
+        ...prev,
+        visitors: normalized
+      }));
+      applyGateRequestAlerts(normalized);
+    } catch {
+      // silent catch for reconnect sync
+    }
+  }, [applyGateRequestAlerts]);
+
   useEffect(() => {
-    if (!activeUserKey || !residentApi.getAccessToken()) return undefined;
+    const token = residentApi.getAccessToken();
+    if (!activeUserKey || !token) return undefined;
+
     registerResidentPushServiceWorker();
     syncResidentAuthToSw({
-      token: residentApi.getAccessToken(),
+      token,
       restBase: residentApi.REST_API_BASE
     });
     subscribeResidentWebPush({
       restBase: residentApi.REST_API_BASE,
-      token: residentApi.getAccessToken(),
+      token,
       propertyId: currentUserRef.current?.propertyId || '',
       householdId: currentUserRef.current?.householdId || '',
       flatNumber: currentUserRef.current?.flatNumber || ''
     });
+
     if (!hasLoadedOnceRef.current) setIsInitialLoading(true);
     refreshBackendData();
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || !document.hidden) {
-        refreshBackendData();
+
+    // Replace periodic polling with authenticated Socket.IO real-time events
+    const socket = createResidentGateSocket(token);
+    if (!socket) return undefined;
+
+    let hasConnectedOnce = false;
+    let wasDisconnected = false;
+
+    const handleVisibility = () => {
+      if (socket.connected) {
+        socket.emit('app:state', {
+          state: document.hidden ? 'background' : 'foreground'
+        });
       }
-    }, 15000);
-    return () => clearInterval(timer);
-  }, [activeUserKey, refreshBackendData]);
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    const handleConnect = () => {
+      if (hasConnectedOnce && wasDisconnected) {
+        // Recover any gate pass events missed while disconnected
+        syncPendingGateRequestsOnce();
+      }
+      hasConnectedOnce = true;
+      wasDisconnected = false;
+    };
+
+    const handleDisconnect = () => {
+      wasDisconnected = true;
+    };
+
+    const handleNewGatePassRequest = (payload = {}) => {
+      const rawReq = payload.request || payload;
+      const incoming = normalizeAccessRequestToVisitor(rawReq);
+      if (!incoming || !incoming.id) return;
+
+      // Ensure baseline sets are initialized even if socket delivers before initial REST finishes
+      if (seenPendingIdsRef.current === null) {
+        seenPendingIdsRef.current = new Set();
+      }
+
+      const prevRingCount = seenVisitorRingsRef.current[incoming.id] ?? 0;
+      const isRingEvent = Boolean(payload.isRing) && incoming.ringCount > prevRingCount;
+      const isNewPending = incoming.status === 'Pending' && !seenPendingIdsRef.current.has(incoming.id);
+
+      setData((prev) => {
+        const list = Array.isArray(prev.visitors) ? prev.visitors : [];
+        const existsIdx = list.findIndex((item) => item.id === incoming.id);
+        const nextVisitors =
+          existsIdx >= 0
+            ? list.map((item, i) => (i === existsIdx ? { ...item, ...incoming } : item))
+            : [incoming, ...list];
+        return { ...prev, visitors: nextVisitors };
+      });
+
+      if (incoming.status === 'Pending') {
+        seenPendingIdsRef.current.add(incoming.id);
+      }
+      seenVisitorRingsRef.current[incoming.id] = Math.max(prevRingCount, incoming.ringCount || 0);
+
+      if (isNewPending || isRingEvent) {
+        const title = isRingEvent
+          ? `Security Gate Ring — ${incoming.name}`
+          : `Visitor at ${incoming.gate} — ${incoming.name}`;
+        const message = `${incoming.name}${incoming.company ? ` (${incoming.company})` : ''} is waiting at ${incoming.gate} for Flat ${incoming.flatNumber || ''}. Allow or deny entry.`;
+        const notifId = isRingEvent
+          ? `ring-${incoming.id}-${incoming.ringCount}`
+          : `arrival-${incoming.id}`;
+
+        setData((prev) => {
+          const existing = new Set((prev.notifications || []).map((n) => n.id));
+          if (existing.has(notifId)) return prev;
+          return {
+            ...prev,
+            notifications: [
+              {
+                id: notifId,
+                title,
+                message,
+                category: 'Visitors',
+                link: '/visitors',
+                timestamp: incoming.lastRingAt || incoming.arrivedAt || new Date().toISOString(),
+                isRead: false
+              },
+              ...(prev.notifications || [])
+            ]
+          };
+        });
+
+        playDoorbellChime(isRingEvent ? 'ring' : 'arrival');
+        setActiveGateAlert({
+          visitor: incoming,
+          isRing: isRingEvent,
+          ringCount: incoming.ringCount,
+          triggeredAt: Date.now()
+        });
+        sendResidentPushNotification({
+          title,
+          body: message,
+          tag: `bee-gate-${incoming.id}`,
+          onClick: () => {
+            if (window.location.pathname !== '/visitors') {
+              window.history.pushState({}, '', '/visitors');
+            }
+          }
+        });
+      }
+    };
+
+    const handleDecisionEvent = (payload = {}) => {
+      const targetId = payload.requestId || payload.publicId;
+      if (!targetId) return;
+      const nextStatus = payload.decision === 'APPROVED' ? 'Approved' : 'Rejected';
+
+      if (seenPendingIdsRef.current) {
+        seenPendingIdsRef.current.delete(targetId);
+      }
+
+      setData((prev) => ({
+        ...prev,
+        visitors: (prev.visitors || []).map((v) =>
+          v.id === targetId || v.accessRequestId === targetId
+            ? {
+                ...v,
+                status: nextStatus,
+                passPublicId: payload.passPublicId || v.passPublicId,
+                decisionBy: payload.request?.approval?.approverId || v.decisionBy
+              }
+            : v
+        )
+      }));
+
+      setActiveGateAlert((prev) =>
+        prev?.visitor?.id === targetId || prev?.visitor?.accessRequestId === targetId ? null : prev
+      );
+    };
+
+    const handleMovementEvent = (payload = {}) => {
+      const passPublicId = payload.passPublicId;
+      if (!passPublicId) return;
+      if (payload.event === 'gatePassCheckedOut') {
+        setData((prev) => ({
+          ...prev,
+          visitors: (prev.visitors || []).map((v) =>
+            v.passPublicId === passPublicId ? { ...v, status: 'Completed' } : v
+          )
+        }));
+      }
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('newGatePassRequest', handleNewGatePassRequest);
+    socket.on('gatePassApproved', handleDecisionEvent);
+    socket.on('gatePassRejected', handleDecisionEvent);
+    socket.on('gatePassCheckedIn', handleMovementEvent);
+    socket.on('gatePassCheckedOut', handleMovementEvent);
+
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('newGatePassRequest', handleNewGatePassRequest);
+      socket.off('gatePassApproved', handleDecisionEvent);
+      socket.off('gatePassRejected', handleDecisionEvent);
+      socket.off('gatePassCheckedIn', handleMovementEvent);
+      socket.off('gatePassCheckedOut', handleMovementEvent);
+      socket.disconnect();
+    };
+  }, [activeUserKey, refreshBackendData, syncPendingGateRequestsOnce]);
 
   // ── Visitor decisions (backed by live REST security-decision API) ───────
   const decideVisitor = useCallback(async (visitorId, decision, note = '', user) => {
