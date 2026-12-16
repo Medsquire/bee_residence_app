@@ -6,7 +6,6 @@ import AddIconButton from './AddIconButton';
 export default function EmptyState({
   icon: Icon,
   title,
-  description,
   actionLabel,
   onAction,
   actionIcon,
@@ -20,11 +19,6 @@ export default function EmptyState({
         </div>
       )}
       <h3 className="text-sm sm:text-base font-medium text-black dark:text-white">{title}</h3>
-      {description && (
-        <p className="mt-1 text-xs sm:text-sm text-black/65 dark:text-slate-300 max-w-md leading-relaxed">
-          {description}
-        </p>
-      )}
       {onAction && (actionLabel || actionIcon) && (
         <div className="mt-4">
           {actionIcon === Plus ? (

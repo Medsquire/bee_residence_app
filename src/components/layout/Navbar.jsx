@@ -7,6 +7,7 @@ import { getTimeAgo } from '../../utils/formatters';
 import residentApi from '../../services/residentApi';
 import { getResidentPushPermission, requestResidentPushPermission } from '../../utils/gateNotifications';
 import Badge from '../common/Badge';
+import ProfileAvatar from '../common/ProfileAvatar';
 import beeLogo from '../../assets/bee-property-logo.jpg';
 
 export default function Navbar() {
@@ -127,10 +128,12 @@ export default function Navbar() {
                 title="Profile & Settings"
                 aria-label="Profile & Settings"
               >
-                <img
+                <ProfileAvatar
                   src={currentUser?.avatar}
-                  alt={currentUser?.name || 'Resident profile'}
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-white/95 shadow-xs"
+                  name={currentUser?.name || 'Resident'}
+                  sizeClass="w-9 h-9"
+                  textClass="text-sm font-semibold"
+                  className="ring-2 ring-white/95 shadow-xs"
                 />
               </Link>
             </div>

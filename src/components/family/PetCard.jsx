@@ -193,7 +193,6 @@ export default function PetCard({ pet, onEdit }) {
         onClose={() => setIsPhotoPreviewOpen(false)}
         src={photoUrl}
         alt={pet.name}
-        subtitle={`${pet.species} · ${pet.breed || ''} (${pet.tagNumber || 'Registered Pet'})`}
       />
     </>
   );

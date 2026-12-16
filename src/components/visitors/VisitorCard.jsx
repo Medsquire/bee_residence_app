@@ -178,8 +178,8 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
               <PackageCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" strokeWidth={1.5} />
             )}
             <span className="truncate">
-              Decided by <span className="font-medium text-black dark:text-white">{visitor.decisionBy || 'Resident'}</span>
-              {visitor.decidedAt && ` • ${formatDate(visitor.decidedAt)}`}
+              {visitor.status === 'Rejected' ? 'Rejected by : ' : 'Accepted by : '}
+              <span className="font-medium text-black dark:text-white">{visitor.decisionBy || 'Resident'}</span>
             </span>
           </div>
           <button
@@ -199,7 +199,6 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
       onClose={() => setIsImageOpen(false)}
       src={photoUrl}
       alt={visitor.name}
-      subtitle={visitor.category}
     />
   </>
   );

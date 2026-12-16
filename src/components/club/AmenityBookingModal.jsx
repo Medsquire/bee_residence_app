@@ -112,14 +112,13 @@ export default function AmenityBookingModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Reserve Facility"
-      subtitle="RWA Approval Required"
       maxWidth="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
         {/* Amenity Selector */}
         <div className="min-w-0">
           <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
-            Facility / Amenity *
+            Facility / Amenity <span className="text-rose-500">*</span>
           </label>
           <div className="relative w-full min-w-0">
             <select
@@ -165,7 +164,7 @@ export default function AmenityBookingModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
           <div className="min-w-0">
             <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
-              Reservation Date *
+              Reservation Date <span className="text-rose-500">*</span>
             </label>
             <input
               type="date"
@@ -182,7 +181,7 @@ export default function AmenityBookingModal({
 
           <div className="min-w-0">
             <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
-              Time Slot *
+              Time Slot <span className="text-rose-500">*</span>
             </label>
             <div className="relative w-full min-w-0">
               <select
@@ -208,7 +207,7 @@ export default function AmenityBookingModal({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
           <div className="sm:col-span-2 min-w-0">
             <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5 truncate">
-              Event / Purpose *
+              Event / Purpose <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"

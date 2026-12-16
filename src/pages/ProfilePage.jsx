@@ -3,6 +3,7 @@ import PageHeader from '../components/common/PageHeader';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import ImagePreviewModal from '../components/common/ImagePreviewModal';
+import ProfileAvatar from '../components/common/ProfileAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useToast } from '../context/ToastContext';
@@ -93,9 +94,7 @@ export default function ProfilePage() {
     }
   };
 
-  const avatarUrl =
-    currentUser?.avatar ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250';
+  const avatarUrl = typeof currentUser?.avatar === 'string' ? currentUser.avatar.trim() : '';
 
   const [profileForm, setProfileForm] = useState({
     name: currentUser?.name || '',
@@ -142,19 +141,34 @@ export default function ProfilePage() {
       {/* Top Profile Summary Card */}
       <div className="p-4 sm:p-6 rounded-3xl glass-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6 shadow-glass">
         <div className="flex items-center gap-3.5 sm:gap-4">
-          <button
-            type="button"
-            onClick={() => setIsImageOpen(true)}
-            title="View Full Photo"
-            aria-label={`View full photo of ${currentUser?.name || 'Resident'}`}
-            className="rounded-2xl overflow-hidden ring-4 ring-blue-100 shadow-xs shrink-0 cursor-zoom-in hover:opacity-90 active:scale-95 transition-all"
-          >
-            <img
-              src={avatarUrl}
-              alt={currentUser?.name}
-              className="w-16 h-16 sm:w-20 sm:h-20 object-cover block"
-            />
-          </button>
+          {avatarUrl ? (
+            <button
+              type="button"
+              onClick={() => setIsImageOpen(true)}
+              title="View Full Photo"
+              aria-label={`View full photo of ${currentUser?.name || 'Resident'}`}
+              className="rounded-2xl overflow-hidden ring-4 ring-blue-100 shadow-xs shrink-0 cursor-zoom-in hover:opacity-90 active:scale-95 transition-all"
+            >
+              <ProfileAvatar
+                src={avatarUrl}
+                name={currentUser?.name || 'Resident'}
+                sizeClass="w-16 h-16 sm:w-20 sm:h-20"
+                roundedClass="rounded-2xl"
+                textClass="text-2xl sm:text-3xl font-bold"
+                className="block"
+              />
+            </button>
+          ) : (
+            <div className="rounded-2xl overflow-hidden ring-4 ring-blue-100 shadow-xs shrink-0">
+              <ProfileAvatar
+                src=""
+                name={currentUser?.name || 'Resident'}
+                sizeClass="w-16 h-16 sm:w-20 sm:h-20"
+                roundedClass="rounded-2xl"
+                textClass="text-2xl sm:text-3xl font-bold"
+              />
+            </div>
+          )}
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg sm:text-xl font-black text-blue-950">{currentUser?.name}</h2>
@@ -386,7 +400,7 @@ export default function ProfilePage() {
                     type="text"
                     value={tenantForm.notes}
                     onChange={(e) => setTenantForm({ ...tenantForm, notes: e.target.value })}
-                    placeholder="Reason for removing tenant / move-out notes (optional)"
+                    placeholder="Reason for removing tenant / move-out notes"
                     className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
                   />
                   <Button variant="danger" size="md" type="submit" loading={tenantSubmitting}>
@@ -537,7 +551,6 @@ export default function ProfilePage() {
         onClose={() => setIsImageOpen(false)}
         src={avatarUrl}
         alt={currentUser?.name || 'Resident'}
-        subtitle={isHead ? 'Household Head' : 'Household Member'}
       />
     </div>
   );

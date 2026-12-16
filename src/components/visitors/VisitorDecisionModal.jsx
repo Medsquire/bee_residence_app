@@ -72,7 +72,7 @@ export default function VisitorDecisionModal({
 
         <div>
           <label className="block text-xs font-bold text-blue-950 mb-1">
-            Note to Gate Security (Optional)
+            Note to Gate Security
           </label>
           <input
             type="text"

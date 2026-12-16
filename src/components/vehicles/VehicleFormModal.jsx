@@ -153,7 +153,6 @@ export default function VehicleFormModal({ isOpen, onClose, vehicleToEdit = null
       isOpen={isOpen}
       onClose={onClose}
       title={isEditing ? 'Edit Vehicle Details' : 'Register New Vehicle'}
-      subtitle="  "
       maxWidth="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -287,7 +286,7 @@ export default function VehicleFormModal({ isOpen, onClose, vehicleToEdit = null
         {/* Vehicle Photo (Optional) */}
         <div>
           <label className="block text-xs font-bold text-blue-950 mb-1.5">
-            Vehicle Photo <span className="font-normal text-black/50 dark:text-slate-400">(Optional)</span>
+            Vehicle Photo
           </label>
           <input
             ref={fileInputRef}

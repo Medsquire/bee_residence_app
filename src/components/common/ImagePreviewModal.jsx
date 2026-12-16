@@ -12,7 +12,7 @@ function getFullImageUrl(src) {
 /**
  * Frosted glass lightbox modal for viewing a clicked thumbnail image in full size.
  */
-export default function ImagePreviewModal({ isOpen, onClose, src, alt = 'Image Preview', subtitle }) {
+export default function ImagePreviewModal({ isOpen, onClose, src, alt = 'Image Preview' }) {
   useEffect(() => {
     if (!isOpen) return undefined;
 
@@ -56,9 +56,6 @@ export default function ImagePreviewModal({ isOpen, onClose, src, alt = 'Image P
         <div className="flex items-center justify-between gap-3 px-2 pb-2 pt-0.5">
           <div className="min-w-0">
             <h4 className="text-sm font-medium text-black dark:text-white truncate">{alt}</h4>
-            {subtitle && (
-              <p className="text-[11px] font-normal text-blue-600 dark:text-sky-400 truncate">{subtitle}</p>
-            )}
           </div>
           <button
             type="button"

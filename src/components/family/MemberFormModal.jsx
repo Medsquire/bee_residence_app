@@ -4,11 +4,11 @@ import FormActionFooter from '../common/FormActionFooter';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
-import { User, Phone, Mail } from 'lucide-react';
+import { User, Phone, Mail, Users, Heart } from 'lucide-react';
 
 const RELATIONSHIPS = ['Spouse', 'Parent', 'Child', 'Sibling', 'Tenant', 'Other'];
 
-export default function MemberFormModal({ isOpen, onClose, memberToEdit = null }) {
+export default function MemberFormModal({ isOpen, onClose, memberToEdit = null, onSwitchToPet = null }) {
   const { currentUser } = useAuth();
   const { household, addFamilyMember, updateFamilyMember } = useHousehold();
   const { addToast } = useToast();
@@ -122,6 +122,26 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null }
       maxWidth="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-3">
+        {!isEditing && typeof onSwitchToPet === 'function' && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-blue-50/70 dark:bg-slate-800/75 border border-blue-100/80 dark:border-slate-700/75">
+            <button
+              type="button"
+              className="h-9 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Family Member</span>
+            </button>
+            <button
+              type="button"
+              onClick={onSwitchToPet}
+              className="h-9 px-3 rounded-xl text-black/70 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-slate-700/60 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Heart className="w-3.5 h-3.5 text-rose-500" />
+              <span>Household Pet</span>
+            </button>
+          </div>
+        )}
+
         {/* Full Name */}
         <div>
           <label className="block text-xs font-medium text-black dark:text-white mb-1">

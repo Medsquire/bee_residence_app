@@ -219,7 +219,6 @@ export default function NotificationsPage() {
           <EmptyState
             icon={Bell}
             title={activeTab === 'unread' ? 'No Unread Alerts' : 'No Notifications'}
-            description="You are completely caught up! New visitor requests and maintenance updates will appear here."
           />
         )}
       </div>

@@ -75,10 +75,34 @@ export default function VisitorDetailsModal({ visitor, isOpen, onClose, onAction
 
           <div className="p-2.5 rounded-xl bg-white/55 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70">
             <div className="flex items-center gap-1.5 text-black/65 dark:text-slate-400 mb-1">
+              <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" strokeWidth={1.6} />
+              <span className="text-[11px] font-medium">Exit Time</span>
+            </div>
+            <p className="font-medium text-black dark:text-white truncate">
+              {visitor.exitedAt
+                ? formatDate(visitor.exitedAt)
+                : visitor.status === 'Completed'
+                  ? 'Exited'
+                  : visitor.status === 'Rejected'
+                    ? 'Denied at gate'
+                    : 'Not exited yet'}
+            </p>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-white/55 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70">
+            <div className="flex items-center gap-1.5 text-black/65 dark:text-slate-400 mb-1">
               <Phone className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" strokeWidth={1.6} />
               <span className="text-[11px] font-medium">Contact</span>
             </div>
             <p className="font-medium text-black dark:text-white truncate">{visitor.phone || 'Not provided'}</p>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-white/55 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70">
+            <div className="flex items-center gap-1.5 text-black/65 dark:text-slate-400 mb-1">
+              <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" strokeWidth={1.6} />
+              <span className="text-[11px] font-medium">Gate</span>
+            </div>
+            <p className="font-medium text-black dark:text-white truncate">{visitor.gateNumber || visitor.gate || 'Gate 1'}</p>
           </div>
 
           <div className="p-2.5 rounded-xl bg-white/55 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70">
@@ -89,13 +113,21 @@ export default function VisitorDetailsModal({ visitor, isOpen, onClose, onAction
             <p className="font-mono font-medium text-black dark:text-white truncate">{visitor.vehicleNumber || 'Walk-in'}</p>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-white/55 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70">
-            <div className="flex items-center gap-1.5 text-black/65 dark:text-slate-400 mb-1">
-              <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" strokeWidth={1.6} />
-              <span className="text-[11px] font-medium">Gate</span>
+          {visitor.status !== 'Pending' && (
+            <div className="p-2.5 rounded-xl bg-white/55 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70">
+              <div className="flex items-center gap-1.5 text-black/65 dark:text-slate-400 mb-1">
+                {visitor.status === 'Rejected' ? (
+                  <X className="w-3.5 h-3.5 text-rose-600" strokeWidth={1.8} />
+                ) : (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={1.8} />
+                )}
+                <span className="text-[11px] font-medium">
+                  {visitor.status === 'Rejected' ? 'Rejected by' : 'Accepted by'}
+                </span>
+              </div>
+              <p className="font-medium text-black dark:text-white truncate">{visitor.decisionBy || 'Resident'}</p>
             </div>
-            <p className="font-medium text-black dark:text-white truncate">{visitor.gateNumber || 'Gate 1'}</p>
-          </div>
+          )}
         </div>
 
         {/* Purpose */}
@@ -151,7 +183,6 @@ export default function VisitorDetailsModal({ visitor, isOpen, onClose, onAction
       onClose={() => setIsImageOpen(false)}
       src={photoUrl}
       alt={visitor.name}
-      subtitle={visitor.category}
     />
   </>
   );

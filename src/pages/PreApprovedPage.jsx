@@ -12,7 +12,7 @@ import { QrCode, Plus } from 'lucide-react';
 
 const TABS = [
   { id: 'all', label: 'All Passes' },
-  { id: 'Active', label: 'Active & Upcoming' },
+  { id: 'Active', label: 'Upcoming' },
   { id: 'Used', label: 'Used' },
   { id: 'Cancelled', label: 'Cancelled' }
 ];
@@ -126,7 +126,6 @@ export default function PreApprovedPage() {
               ? 'No Active Pre-Approved Passes'
               : 'No Visitor Passes Found'
           }
-          description="Advance passes allow fast, hassle-free gate entry for your scheduled visitors and couriers with auto-generated OTPs and QR codes."
           actionLabel="Create Pass Now"
           actionIcon={Plus}
           onAction={() => setIsCreateOpen(true)}

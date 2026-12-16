@@ -487,11 +487,21 @@ export const residentApi = {
   // -------------------------------------------------------------
   // Service Requests (/api/v1/service-requests & /integrations)
   // -------------------------------------------------------------
-  async getServiceRequests(page = 1, limit = 100) {
-    return restRequest(
-      `/api/v1/service-requests?page=${encodeURIComponent(page)}&limit=${encodeURIComponent(limit)}`,
-      { method: 'GET' }
-    );
+  async getServiceRequests(page = 1, limit = 10, filters = {}) {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit)
+    });
+    if (filters?.status && filters.status !== 'all') {
+      params.set('uiStatus', String(filters.status));
+    }
+    if (filters?.category && filters.category !== 'All Categories') {
+      params.set('category', String(filters.category));
+    }
+    if (filters?.search && String(filters.search).trim()) {
+      params.set('search', String(filters.search).trim());
+    }
+    return restRequest(`/api/v1/service-requests?${params.toString()}`, { method: 'GET' });
   },
 
   async getServiceRequestById(id) {

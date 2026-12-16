@@ -142,7 +142,6 @@ export default function AmenityCard({ amenity, onBook }) {
         onClose={() => setIsPhotoPreviewOpen(false)}
         src={amenity.image}
         alt={amenity.name}
-        subtitle={`${locationText} · ${capacityText}`}
       />
     </>
   );

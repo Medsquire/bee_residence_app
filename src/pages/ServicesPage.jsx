@@ -20,8 +20,12 @@ import {
   CheckCheck,
   PauseCircle,
   XCircle,
-  Archive
+  Archive,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
+
+const SERVICES_PER_PAGE = 10;
 
 const SUMMARY_CARDS = [
   {
@@ -83,7 +87,14 @@ const SUMMARY_CARDS = [
 ];
 
 export default function ServicesPage() {
-  const { serviceRequests, activeServicesCount } = useHousehold();
+  const {
+    serviceRequests,
+    servicePagination,
+    serviceStatusCounts,
+    serviceDataVersion,
+    fetchServiceRequestsPage,
+    activeServicesCount
+  } = useHousehold();
   const [categories, setCategories] = useState(['All Categories']);
 
   useEffect(() => {
@@ -106,13 +117,93 @@ export default function ServicesPage() {
   // Mandatory PRD Requirement: Service request form MUST BE HIDDEN BY DEFAULT!
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [inspectTicket, setInspectTicket] = useState(null);
+  const [inspectAction, setInspectAction] = useState(null);
 
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagedItems, setPagedItems] = useState(null);
+  const [pagedMeta, setPagedMeta] = useState(null);
+  const [isPageLoading, setIsPageLoading] = useState(false);
 
-  // Summary counts in one pass with 7-stage normalization
+  // Debounce search so API pagination doesn't fire on every keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset to page 1 whenever filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, selectedCategory, debouncedSearch]);
+
+  const hasAdditionalLocalRows =
+    serviceRequests.length > (servicePagination?.total || 0) &&
+    (servicePagination?.total || 0) <= SERVICES_PER_PAGE;
+
+  const isDefaultUnfilteredPage1 =
+    currentPage === 1 &&
+    activeTab === 'all' &&
+    selectedCategory === 'All Categories' &&
+    !debouncedSearch;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (isDefaultUnfilteredPage1 || hasAdditionalLocalRows) {
+      setPagedItems(null);
+      setPagedMeta(null);
+      setIsPageLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setIsPageLoading(true);
+    fetchServiceRequestsPage({
+      page: currentPage,
+      limit: SERVICES_PER_PAGE,
+      status: activeTab,
+      category: selectedCategory,
+      search: debouncedSearch
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setPagedItems(res.items || []);
+        setPagedMeta(res.pagination || null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPagedItems(null);
+        setPagedMeta(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsPageLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isDefaultUnfilteredPage1,
+    currentPage,
+    activeTab,
+    selectedCategory,
+    debouncedSearch,
+    serviceDataVersion,
+    hasAdditionalLocalRows,
+    fetchServiceRequestsPage
+  ]);
+
+  // Summary counts: prefer server-wide statusCounts across all pages unless local SQL-only tickets are also merged
   const statusCounts = useMemo(() => {
+    if (!hasAdditionalLocalRows && serviceStatusCounts && typeof serviceStatusCounts.all === 'number') {
+      return serviceStatusCounts;
+    }
     const counts = { all: serviceRequests.length };
     for (const req of serviceRequests) {
       let st = req.status;
@@ -121,39 +212,80 @@ export default function ServicesPage() {
       counts[st] = (counts[st] || 0) + 1;
     }
     return counts;
-  }, [serviceRequests]);
+  }, [hasAdditionalLocalRows, serviceStatusCounts, serviceRequests]);
 
-  const filteredServices = useMemo(() => {
+  const clientFilteredFallback = useMemo(() => {
     return serviceRequests.filter((s) => {
       let st = s.status;
       if (st === 'Pending') st = 'Submitted';
       if (st === 'Scheduled' || st === 'Approved') st = 'Assigned';
 
-      // Tab status filter
-      if (activeTab !== 'all' && st !== activeTab) {
-        return false;
-      }
+      if (activeTab !== 'all' && st !== activeTab) return false;
+      if (selectedCategory !== 'All Categories' && s.category !== selectedCategory) return false;
 
-      // Category filter
-      if (selectedCategory !== 'All Categories' && s.category !== selectedCategory) {
-        return false;
-      }
-
-      // Search query
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchTitle = s.title.toLowerCase().includes(query);
-        const matchDesc = s.description.toLowerCase().includes(query);
-        const matchId = s.id.toLowerCase().includes(query);
-        const matchCat = s.category.toLowerCase().includes(query);
-        if (!matchTitle && !matchDesc && !matchId && !matchCat) {
-          return false;
-        }
+      if (debouncedSearch) {
+        const query = debouncedSearch.toLowerCase();
+        const matchTitle = (s.title || '').toLowerCase().includes(query);
+        const matchDesc = (s.description || '').toLowerCase().includes(query);
+        const matchId = (s.id || '').toLowerCase().includes(query);
+        const matchCat = (s.category || '').toLowerCase().includes(query);
+        if (!matchTitle && !matchDesc && !matchId && !matchCat) return false;
       }
 
       return true;
     });
-  }, [serviceRequests, activeTab, selectedCategory, searchQuery]);
+  }, [serviceRequests, activeTab, selectedCategory, debouncedSearch]);
+
+  const usingServerPage = !isDefaultUnfilteredPage1 && !hasAdditionalLocalRows && Array.isArray(pagedItems);
+  const rawSourceList = usingServerPage
+    ? pagedItems
+    : isDefaultUnfilteredPage1 && !hasAdditionalLocalRows
+      ? serviceRequests
+      : clientFilteredFallback;
+
+  const effectiveMeta = useMemo(() => {
+    if (usingServerPage && pagedMeta) return pagedMeta;
+    if (isDefaultUnfilteredPage1 && !hasAdditionalLocalRows && servicePagination && servicePagination.total > 0) {
+      const localTotal = Math.max(servicePagination.total, serviceRequests.length);
+      return {
+        ...servicePagination,
+        page: 1,
+        limit: SERVICES_PER_PAGE,
+        total: localTotal,
+        totalPages: Math.max(1, Math.ceil(localTotal / SERVICES_PER_PAGE)),
+        hasNext: localTotal > SERVICES_PER_PAGE,
+        hasPrev: false
+      };
+    }
+    const total = rawSourceList.length;
+    return {
+      page: currentPage,
+      limit: SERVICES_PER_PAGE,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / SERVICES_PER_PAGE)),
+      hasNext: currentPage * SERVICES_PER_PAGE < total,
+      hasPrev: currentPage > 1
+    };
+  }, [usingServerPage, pagedMeta, isDefaultUnfilteredPage1, hasAdditionalLocalRows, servicePagination, serviceRequests.length, rawSourceList.length, currentPage]);
+
+  // Ensure no more than 10 rows are ever shown on a single page
+  const filteredServices = useMemo(() => {
+    if (usingServerPage || (isDefaultUnfilteredPage1 && !hasAdditionalLocalRows)) {
+      return rawSourceList.slice(0, SERVICES_PER_PAGE);
+    }
+    const start = (currentPage - 1) * SERVICES_PER_PAGE;
+    return rawSourceList.slice(start, start + SERVICES_PER_PAGE);
+  }, [usingServerPage, isDefaultUnfilteredPage1, hasAdditionalLocalRows, rawSourceList, currentPage]);
+
+  const handlePageChange = (nextPage) => {
+    const safeTotalPages = Math.max(1, effectiveMeta.totalPages || 1);
+    const target = Math.max(1, Math.min(nextPage, safeTotalPages));
+    if (target === currentPage) return;
+    setCurrentPage(target);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -175,8 +307,8 @@ export default function ServicesPage() {
         }
       />
 
-      {/* Summary Cards Row - All 6 compact glass cards in one row */}
-      <div className="grid grid-cols-6 gap-1 sm:gap-2.5">
+      {/* Summary Cards Grid - 2x4 on mobile/tablet, single row of 8 on desktop */}
+      <div className="grid grid-cols-4 lg:grid-cols-8 gap-1.5 sm:gap-2.5">
         {SUMMARY_CARDS.map((card) => {
           const Icon = card.icon;
           const count = statusCounts[card.id] || 0;
@@ -190,7 +322,7 @@ export default function ServicesPage() {
               title={`${card.label}: ${count}`}
               aria-label={`${card.label}: ${count}`}
               aria-pressed={isActive}
-              className={`rounded-xl sm:rounded-2xl py-2 px-0.5 sm:py-2.5 sm:px-2 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 ${
+              className={`rounded-xl sm:rounded-2xl py-2 px-1 sm:py-2.5 sm:px-2 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 ${
                 isActive
                   ? 'bg-gradient-to-br from-blue-600/90 via-blue-500/85 to-sky-500/90 dark:from-blue-600/85 dark:to-sky-500/80 backdrop-blur-md border border-white/75 dark:border-sky-300/45 text-white shadow-[0_8px_18px_-4px_rgba(37,99,235,0.32),inset_0_1px_0_rgba(255,255,255,0.55)]'
                   : 'glass-stat-white text-black dark:text-white hover:-translate-y-0.5'
@@ -211,7 +343,7 @@ export default function ServicesPage() {
                 </span>
               </div>
               <span
-                className={`text-[8.5px] sm:text-[11px] font-normal leading-none tracking-tight whitespace-nowrap ${
+                className={`text-[9.5px] sm:text-[11px] font-normal leading-none tracking-tight whitespace-nowrap ${
                   isActive
                     ? 'text-white/90'
                     : 'text-black/55 dark:text-slate-300/85'
@@ -250,25 +382,92 @@ export default function ServicesPage() {
       </div>
 
       {/* Services Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+      <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 transition-opacity ${isPageLoading ? 'opacity-60' : 'opacity-100'}`}>
         {filteredServices.map((ticket) => (
           <ServiceCard
             key={ticket.id}
             ticket={ticket}
-            onInspect={(t) => setInspectTicket(t)}
+            onInspect={(t) => {
+              setInspectAction(null);
+              setInspectTicket(t);
+            }}
+            onDoneClick={(t) => {
+              setInspectAction('done');
+              setInspectTicket(t);
+            }}
+            onNotDoneClick={(t) => {
+              setInspectAction('not_done');
+              setInspectTicket(t);
+            }}
           />
         ))}
       </div>
 
-      {filteredServices.length === 0 && (
+      {/* Pagination Bar (shown when more than 10 services exist) */}
+      {(effectiveMeta.total > SERVICES_PER_PAGE || effectiveMeta.totalPages > 1) && (
+        <div className="glass-stat-white rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <span className="text-black/70 dark:text-slate-300 font-medium tabular-nums">
+            Showing {(currentPage - 1) * SERVICES_PER_PAGE + (filteredServices.length > 0 ? 1 : 0)}
+            –{(currentPage - 1) * SERVICES_PER_PAGE + filteredServices.length} of {effectiveMeta.total}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={currentPage <= 1 || isPageLoading}
+              onClick={() => handlePageChange(currentPage - 1)}
+              aria-label="Previous page"
+              className="h-8 px-2.5 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white inline-flex items-center gap-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Prev</span>
+            </button>
+
+            {Array.from({ length: effectiveMeta.totalPages }, (_, i) => i + 1)
+              .filter((p) => p === 1 || p === effectiveMeta.totalPages || Math.abs(p - currentPage) <= 1)
+              .map((pageNum, idx, arr) => {
+                const showEllipsis = idx > 0 && pageNum - arr[idx - 1] > 1;
+                const isActivePage = pageNum === currentPage;
+                return (
+                  <React.Fragment key={pageNum}>
+                    {showEllipsis && (
+                      <span className="px-1 text-slate-400 select-none">…</span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isPageLoading}
+                      onClick={() => handlePageChange(pageNum)}
+                      aria-current={isActivePage ? 'page' : undefined}
+                      className={`w-8 h-8 rounded-xl text-xs font-semibold tabular-nums transition-all cursor-pointer ${
+                        isActivePage
+                          ? 'bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-xs'
+                          : 'bg-white/70 dark:bg-slate-800/70 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white hover:bg-white dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+
+            <button
+              type="button"
+              disabled={currentPage >= effectiveMeta.totalPages || isPageLoading}
+              onClick={() => handlePageChange(currentPage + 1)}
+              aria-label="Next page"
+              className="h-8 px-2.5 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white inline-flex items-center gap-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isPageLoading && filteredServices.length === 0 && (
         <EmptyState
           icon={Wrench}
           title="No Service Requests Found"
-          description={
-            serviceRequests.length === 0
-              ? 'You have not submitted any service requests yet. Click the button below to book an electrician, plumber, or appliance technician.'
-              : 'No service requests match your selected status tab or category filters.'
-          }
           actionLabel="Add Service Request"
           actionIcon={Plus}
           onAction={() => setIsFormOpen(true)}
@@ -281,11 +480,21 @@ export default function ServicesPage() {
         onClose={() => setIsFormOpen(false)}
       />
 
-      {/* Inspection Modal — Allows reviewing slot bookings without opening request form */}
+      {/* Inspection Modal — Allows reviewing live tracking without opening request form */}
       <ServiceDetailsModal
         isOpen={!!inspectTicket}
-        ticket={inspectTicket}
-        onClose={() => setInspectTicket(null)}
+        initialAction={inspectAction}
+        ticket={
+          inspectTicket
+            ? (rawSourceList.find((s) => s.id === inspectTicket.id) ||
+               serviceRequests.find((s) => s.id === inspectTicket.id) ||
+               inspectTicket)
+            : null
+        }
+        onClose={() => {
+          setInspectTicket(null);
+          setInspectAction(null);
+        }}
       />
     </div>
   );

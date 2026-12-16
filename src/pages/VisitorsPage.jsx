@@ -28,7 +28,7 @@ const TABS = [
 
 const PASS_STATUS_TABS = [
   { id: 'all', label: 'All Passes' },
-  { id: 'Active', label: 'Active & Upcoming' },
+  { id: 'Active', label: 'Upcoming' },
   { id: 'Used', label: 'Used' },
   { id: 'Cancelled', label: 'Cancelled' }
 ];
@@ -178,26 +178,24 @@ export default function VisitorsPage() {
             tab.id === 'all'
               ? visitors.length
               : tab.id === 'pre-approved'
-              ? preApprovedPasses.length
-              : visitors.filter((v) => v.status === tab.id).length;
+                ? preApprovedPasses.length
+                : visitors.filter((v) => v.status === tab.id).length;
 
           return (
             <button
               key={tab.id}
               onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs whitespace-nowrap transition-all ${
-                isActive
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs whitespace-nowrap transition-all ${isActive
                   ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white font-medium shadow-sm shadow-blue-500/25'
                   : 'glass-stat-white font-normal text-black dark:text-white hover:text-blue-600 dark:hover:text-sky-400'
-              }`}
+                }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
-                  isActive
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${isActive
                     ? 'bg-white text-blue-700'
                     : 'bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-sky-300'
-                }`}
+                  }`}
               >
                 {count}
               </span>
@@ -220,19 +218,17 @@ export default function VisitorsPage() {
               <button
                 key={tab.id}
                 onClick={() => setPassStatusFilter(tab.id)}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all ${
-                  isActive
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all ${isActive
                     ? 'bg-blue-600 text-white font-medium shadow-xs'
                     : 'glass-stat-white font-normal text-black dark:text-white hover:text-blue-600'
-                }`}
+                  }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
-                    isActive
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${isActive
                       ? 'bg-white text-blue-700'
                       : 'bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-sky-300'
-                  }`}
+                    }`}
                 >
                   {count}
                 </span>
@@ -297,7 +293,6 @@ export default function VisitorsPage() {
                   ? 'No Active Pre-Approved Passes'
                   : 'No Visitor Passes Found'
               }
-              description="Create advance visitor passes so your guests can enter effortlessly through gate QR verification or OTP entry."
               actionLabel="Generate Guest Pass"
               actionIcon={Plus}
               onAction={() => setIsCreatePassOpen(true)}
@@ -323,11 +318,6 @@ export default function VisitorsPage() {
                   ? 'No Pending Visitor Requests'
                   : 'No Visitors Found'
               }
-              description={
-                activeTab === 'Pending'
-                  ? 'All visitors have been processed. Tap the + icon above to create a pre-approved visitor pass.'
-                  : 'Try adjusting your search query or category filters to find records.'
-              }
               actionLabel="Create Pre-Visitor Pass"
               actionIcon={Plus}
               onAction={() => setIsCreatePassOpen(true)}
@@ -339,7 +329,11 @@ export default function VisitorsPage() {
       {/* Visitor Modals */}
       <VisitorDetailsModal
         isOpen={!!activeVisitorDetails}
-        visitor={activeVisitorDetails}
+        visitor={
+          activeVisitorDetails
+            ? visitors.find((v) => v.id === activeVisitorDetails.id) || activeVisitorDetails
+            : null
+        }
         onClose={() => setActiveVisitorDetails(null)}
         onActionClick={(dec) => {
           const v = activeVisitorDetails;

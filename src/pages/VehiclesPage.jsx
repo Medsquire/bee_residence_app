@@ -99,11 +99,6 @@ export default function VehiclesPage() {
         <EmptyState
           icon={Car}
           title="No Vehicles Registered"
-          description={
-            vehicles.length === 0
-              ? 'No vehicles registered for Flat 1204 yet. Add your car, two-wheeler, or EV for automatic security barrier clearance.'
-              : 'No vehicles match your current search query.'
-          }
           actionLabel="Register Vehicle"
           actionIcon={Plus}
           onAction={() => {

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import residentApi from '../services/residentApi';
 import { createResidentGateSocket } from '../services/gateSocket';
 import { useAuth } from './AuthContext';
@@ -57,11 +57,206 @@ function normalizeAccessRequestToVisitor(r) {
     apartmentName: r.apartmentName || '',
     flatNumber: r.flatNumber || '',
     gate: r.accessGate || 'Main Gate',
-    arrivedAt: r.createdAt || new Date().toISOString(),
+    gateNumber: r.accessGate || 'Main Gate',
+    arrivedAt: r.createdAt || linkedPass?.checkedInAt || new Date().toISOString(),
+    checkedInAt: linkedPass?.checkedInAt || '',
+    exitedAt: linkedPass?.checkedOutAt || '',
     status: uiStatus,
-    decisionBy: r.approval?.approverId || '',
+    decisionById: r.approval?.approverId ? String(r.approval.approverId) : '',
+    decisionBy: r.approval?.approverName || r.approval?.approverId || '',
+    decidedAt: r.approval?.decidedAt || '',
+    residentName: r.residentName || '',
     ringCount: Number(r.ringCount || 0),
     lastRingAt: r.lastRingAt || null
+  };
+}
+
+const SERVICE_STATUS_MAP = {
+  PENDING: 'Submitted',
+  PENDING_APPROVAL: 'Submitted',
+  APPROVED: 'Assigned',
+  ASSIGNED: 'Assigned',
+  IN_PROGRESS: 'In Progress',
+  ON_HOLD: 'On Hold',
+  RESOLVED: 'Completed',
+  CLOSED: 'Closed',
+  CANCELLED: 'Cancelled',
+  REJECTED: 'Cancelled'
+};
+
+function serviceStatusRank(s = '') {
+  const k = String(s || '').trim().toLowerCase();
+  if (k === 'closed') return 5;
+  if (k === 'completed' || k === 'resolved') return 4;
+  if (k === 'in progress' || k === 'on hold') return 3;
+  if (k === 'assigned') return 2;
+  return 1;
+}
+
+function formatTrackingHistoryEntry(h) {
+  if (!h || typeof h !== 'object') return null;
+  const actionLabels = {
+    CREATED_FROM_RESIDENCE: 'Submitted',
+    CREATED_FROM_RWA: 'Submitted',
+    CREATED_FROM_AGENCY: 'Assigned',
+    APPROVE: 'Assigned',
+    APPROVED: 'Assigned',
+    DISPATCHED: 'Assigned',
+    UPDATED: 'Updated',
+    AUTO_RESOLVED: 'Completed',
+    COMPLETED: 'Completed',
+    CLOSED: 'Closed',
+    REOPENED: 'In Progress',
+    CANCELLED: 'Cancelled'
+  };
+  const statusLabel =
+    SERVICE_STATUS_MAP[h.toStatus] ||
+    h.status ||
+    actionLabels[h.action] ||
+    (h.action ? String(h.action).replace(/_/g, ' ') : 'Updated');
+  const noteText =
+    h.note ||
+    h.reason ||
+    (h.toStatus ? `Stage updated to ${SERVICE_STATUS_MAP[h.toStatus] || h.toStatus}` : 'Service request updated');
+  return {
+    status: statusLabel,
+    note: noteText,
+    timestamp: h.timestamp || h.createdAt || ''
+  };
+}
+
+function normalizeServiceRequestRecord(sr, sqlByTicket = null, seenCaseIds = null) {
+  const scope = sr.property?.complaintScope || sr.complaintScope || 'INDIVIDUAL_UNIT';
+  const isCommon = String(scope).toLowerCase().includes('common');
+  const workOrders = Array.isArray(sr.workOrderIds)
+    ? sr.workOrderIds.filter((w) => w && typeof w === 'object')
+    : [];
+  const latestWo = workOrders.length > 0 ? workOrders[workOrders.length - 1] : null;
+  const assignments = latestWo && Array.isArray(latestWo.assignmentIds)
+    ? latestWo.assignmentIds.filter((a) => a && typeof a === 'object')
+    : [];
+  const latestAssignment = assignments.length > 0 ? assignments[assignments.length - 1] : null;
+
+  const rawStatus = sr.status || 'PENDING';
+  let mappedStatus =
+    isCommon && rawStatus !== 'CLOSED'
+      ? 'Submitted'
+      : (SERVICE_STATUS_MAP[rawStatus] || rawStatus);
+
+  if (!isCommon && latestWo?.status) {
+    const woUi = SERVICE_STATUS_MAP[latestWo.status] || (latestWo.status === 'OPEN' ? 'Assigned' : latestWo.status);
+    if (serviceStatusRank(woUi) > serviceStatusRank(mappedStatus)) {
+      mappedStatus = woUi;
+    }
+  }
+  if (!isCommon && latestAssignment?.status) {
+    const asgRaw = String(latestAssignment.status).toUpperCase();
+    const asgUi = asgRaw === 'COMPLETED' ? 'Completed' : (SERVICE_STATUS_MAP[asgRaw] || asgRaw);
+    if (serviceStatusRank(asgUi) > serviceStatusRank(mappedStatus)) {
+      mappedStatus = asgUi;
+    }
+  }
+
+  const matchedSql =
+    sr.caseOrderId && sqlByTicket ? sqlByTicket.get(String(sr.caseOrderId).toUpperCase()) : null;
+  if (matchedSql) {
+    if (seenCaseIds) seenCaseIds.add(String(matchedSql.ticketNumber || '').toUpperCase());
+    if (!isCommon) {
+      const sqlRaw = String(matchedSql.status || '').trim();
+      const sqlUi =
+        sqlRaw.toLowerCase() === 'reported'
+          ? 'Submitted'
+          : sqlRaw === 'Resolved'
+            ? 'Completed'
+            : sqlRaw;
+      if (serviceStatusRank(sqlUi) > serviceStatusRank(mappedStatus)) {
+        mappedStatus = sqlUi;
+      }
+    }
+  }
+
+  const aptName = sr.property?.apartmentName || sr.apartmentName || '';
+  const towName =
+    sr.property?.tower && sr.property.tower !== 'Common Area' ? sr.property.tower : '';
+  const metaType = String(sr.metadata?.commonAreaType || '').toUpperCase();
+  const commonAreaType = isCommon
+    ? (metaType === 'APARTMENT'
+        ? 'APARTMENT'
+        : metaType === 'OUTSIDE' || aptName === 'Outside Area' || aptName === 'Common Area' || !aptName
+          ? 'OUTSIDE'
+          : 'APARTMENT')
+    : '';
+
+  const isDispatched =
+    Boolean(latestWo || latestAssignment) ||
+    ['Assigned', 'In Progress', 'Completed', 'Closed', 'On Hold'].includes(mappedStatus);
+  const rawConfirmedDate =
+    sr.confirmedDate ||
+    sr.targetDate ||
+    latestWo?.targetDate ||
+    latestAssignment?.targetDate ||
+    (isDispatched ? sr.preferredSchedule?.date : '') ||
+    '';
+  const confirmedDate = rawConfirmedDate ? String(rawConfirmedDate).slice(0, 10) : '';
+  const confirmedTimeSlot = isDispatched
+    ? (sr.confirmedTimeSlot || sr.preferredSchedule?.timeSlot || sr.preferredTimeSlot || 'Scheduled with estate agency')
+    : '';
+
+  const technician = latestAssignment && (latestAssignment.technicianName || latestAssignment.technicianId)
+    ? {
+        id: latestAssignment.technicianId || '',
+        name: latestAssignment.technicianName || 'Assigned Technician',
+        agency: sr.assignedAgency?.agencyName || 'Assigned Estate Agency',
+        phone: sr.assignedAgency?.agencyPhone || '',
+        skill: latestAssignment.skillSnapshot || '',
+        role: latestAssignment.role || 'Technician',
+        status: latestAssignment.status || '',
+        rating: '4.9'
+      }
+    : sr.technician || null;
+
+  const photos = [
+    ...(Array.isArray(sr.images) ? sr.images : []),
+    ...(Array.isArray(sr.attachments) ? sr.attachments.map((a) => a?.url) : []),
+    ...(Array.isArray(latestAssignment?.beforePhotos) ? latestAssignment.beforePhotos : []),
+    ...(Array.isArray(latestAssignment?.afterPhotos) ? latestAssignment.afterPhotos : [])
+  ].filter(Boolean);
+
+  const history = Array.isArray(sr.history)
+    ? sr.history.map(formatTrackingHistoryEntry).filter(Boolean)
+    : [];
+
+  return {
+    ...sr,
+    id: sr.publicId || sr.id || sr._id,
+    caseOrderId: sr.caseOrderId || matchedSql?.ticketNumber || '',
+    category: sr.classification?.category || sr.category || 'Other Maintenance',
+    complaintScope: isCommon ? 'Common Area' : 'INDIVIDUAL_UNIT',
+    commonAreaType,
+    apartmentName: aptName,
+    tower: towName,
+    placeName: sr.property?.placeName || sr.placeName || '',
+    urgency:
+      sr.priority === 'URGENT'
+        ? 'Urgent'
+        : sr.priority === 'HIGH'
+          ? 'High'
+          : (sr.urgency || 'Normal'),
+    preferredDate: sr.preferredSchedule?.date || sr.preferredDate || '',
+    preferredTimeSlot: sr.preferredSchedule?.timeSlot || sr.preferredTimeSlot || '',
+    confirmedDate,
+    confirmedTimeSlot,
+    technician,
+    photos,
+    holdReason: sr.holdReason || sr.metadata?.holdReason || '',
+    notDoneReason: sr.metadata?.notDoneReason || '',
+    history,
+    status: mappedStatus,
+    thankYouMessage:
+      sr.thankYouMessage ||
+      (isCommon && mappedStatus === 'Closed'
+        ? 'Thank you! Your common area request has been completed.'
+        : '')
   };
 }
 
@@ -71,6 +266,17 @@ export function HouseholdProvider({ children }) {
   const { currentUser, syncProfile } = useAuth();
   // Backend-backed states (hydrated from API)
   const [serviceRequests, setServiceRequests] = useState([]);
+  const [servicePagination, setServicePagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+    hasNext: false,
+    hasPrev: false
+  });
+  const [serviceStatusCounts, setServiceStatusCounts] = useState(null);
+  const [serviceDataVersion, setServiceDataVersion] = useState(0);
+  const sqlByTicketRef = useRef(new Map());
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
   const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
@@ -183,7 +389,7 @@ export function HouseholdProvider({ children }) {
 
       const [meRes, srRes, maintRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
         residentApi.getMe(),
-        residentApi.getServiceRequests(),
+        residentApi.getServiceRequests(1, 10),
         residentApi.getMaintenanceRequests().catch(() => null),
         residentApi.getGatePasses(),
         residentApi.getGatePassRequests(),
@@ -239,18 +445,6 @@ export function HouseholdProvider({ children }) {
             : Array.isArray(payload)
               ? payload
               : [];
-        const statusMap = {
-          PENDING: 'Submitted',
-          PENDING_APPROVAL: 'Submitted',
-          APPROVED: 'Assigned',
-          ASSIGNED: 'Assigned',
-          IN_PROGRESS: 'In Progress',
-          ON_HOLD: 'On Hold',
-          RESOLVED: 'Completed',
-          CLOSED: 'Closed',
-          CANCELLED: 'Cancelled',
-          REJECTED: 'Cancelled'
-        };
         const sqlPayload = maintRes?.status === 'fulfilled' ? maintRes.value : null;
         const sqlRows = Array.isArray(sqlPayload?.data?.items)
           ? sqlPayload.data.items
@@ -261,61 +455,12 @@ export function HouseholdProvider({ children }) {
         sqlRows.forEach((m) => {
           if (m?.ticketNumber) sqlByTicket.set(String(m.ticketNumber).toUpperCase(), m);
         });
-        const statusRank = (s = '') => {
-          const k = String(s || '').trim().toLowerCase();
-          if (k === 'closed') return 5;
-          if (k === 'completed' || k === 'resolved') return 4;
-          if (k === 'in progress' || k === 'on hold') return 3;
-          if (k === 'assigned') return 2;
-          return 1;
-        };
+        sqlByTicketRef.current = sqlByTicket;
 
         const seenCaseIds = new Set();
-        const normalizedItems = rawItems.map((sr) => {
-          const scope = sr.property?.complaintScope || sr.complaintScope || 'INDIVIDUAL_UNIT';
-          const isCommon = String(scope).toLowerCase().includes('common');
-          const rawStatus = sr.status || 'PENDING';
-          let mappedStatus = isCommon && rawStatus !== 'CLOSED'
-            ? 'Submitted'
-            : (statusMap[rawStatus] || rawStatus);
-          const matchedSql = sr.caseOrderId ? sqlByTicket.get(String(sr.caseOrderId).toUpperCase()) : null;
-          if (matchedSql) {
-            seenCaseIds.add(String(matchedSql.ticketNumber || '').toUpperCase());
-            if (!isCommon) {
-              const sqlRaw = String(matchedSql.status || '').trim();
-              const sqlUi = sqlRaw.toLowerCase() === 'reported' ? 'Submitted' : (sqlRaw === 'Resolved' ? 'Completed' : sqlRaw);
-              if (statusRank(sqlUi) > statusRank(mappedStatus)) {
-                mappedStatus = sqlUi;
-              }
-            }
-          }
-          const aptName = sr.property?.apartmentName || sr.apartmentName || '';
-          const towName = sr.property?.tower && sr.property.tower !== 'Common Area' ? sr.property.tower : '';
-          const metaType = String(sr.metadata?.commonAreaType || '').toUpperCase();
-          const commonAreaType = isCommon
-            ? (metaType === 'APARTMENT'
-                ? 'APARTMENT'
-                : metaType === 'OUTSIDE' || aptName === 'Outside Area' || aptName === 'Common Area' || !aptName
-                  ? 'OUTSIDE'
-                  : 'APARTMENT')
-            : '';
-          return {
-            ...sr,
-            id: sr.publicId || sr.id || sr._id,
-            caseOrderId: sr.caseOrderId || matchedSql?.ticketNumber || '',
-            category: sr.classification?.category || sr.category || 'Other Maintenance',
-            complaintScope: isCommon ? 'Common Area' : 'INDIVIDUAL_UNIT',
-            commonAreaType,
-            apartmentName: aptName,
-            tower: towName,
-            placeName: sr.property?.placeName || sr.placeName || '',
-            urgency: sr.priority === 'URGENT' ? 'Urgent' : sr.priority === 'HIGH' ? 'High' : (sr.urgency || 'Normal'),
-            preferredDate: sr.preferredSchedule?.date || sr.preferredDate || '',
-            preferredTimeSlot: sr.preferredSchedule?.timeSlot || sr.preferredTimeSlot || '',
-            status: mappedStatus,
-            thankYouMessage: sr.thankYouMessage || (isCommon && mappedStatus === 'Closed' ? 'Thank you! Your common area request has been completed.' : '')
-          };
-        });
+        const normalizedItems = rawItems.map((sr) =>
+          normalizeServiceRequestRecord(sr, sqlByTicket, seenCaseIds)
+        );
 
         // Include SQL Maintenance tickets matched to this resident's flat when not yet mirrored in Mongo
         const myFlat = String(activeFlatNumber || '').trim().toLowerCase();
@@ -349,6 +494,30 @@ export function HouseholdProvider({ children }) {
         });
 
         setServiceRequests(normalizedItems);
+        const pag = payload?.meta?.pagination;
+        if (pag) {
+          setServicePagination({
+            page: Number(pag.page || 1),
+            limit: Number(pag.limit || 10),
+            total: Number(pag.total ?? normalizedItems.length),
+            totalPages: Number(pag.totalPages || 1),
+            hasNext: Boolean(pag.hasNext),
+            hasPrev: Boolean(pag.hasPrev)
+          });
+        } else {
+          setServicePagination({
+            page: 1,
+            limit: 10,
+            total: normalizedItems.length,
+            totalPages: Math.max(1, Math.ceil(normalizedItems.length / 10)),
+            hasNext: normalizedItems.length > 10,
+            hasPrev: false
+          });
+        }
+        if (payload?.meta?.statusCounts) {
+          setServiceStatusCounts(payload.meta.statusCounts);
+        }
+        setServiceDataVersion((v) => v + 1);
 
         // Ensure Resident gets a clean "Thank you" notification for closed Common Area requests
         const closedCommonNotifs = normalizedItems
@@ -570,6 +739,7 @@ export function HouseholdProvider({ children }) {
                 String(rel).toLowerCase() === 'owner';
               return {
                 id: r.id,
+                userId: r.userId || r.id,
                 name: r.fullName || 'Resident',
                 phone: r.phone || '',
                 email: r.email || '',
@@ -886,7 +1056,13 @@ export function HouseholdProvider({ children }) {
                 ...v,
                 status: nextStatus,
                 passPublicId: payload.passPublicId || v.passPublicId,
-                decisionBy: payload.request?.approval?.approverId || v.decisionBy
+                decisionById: payload.approverId || payload.request?.approval?.approverId || v.decisionById,
+                decisionBy:
+                  payload.approverName ||
+                  payload.request?.approval?.approverName ||
+                  payload.request?.approval?.approverId ||
+                  v.decisionBy,
+                decidedAt: payload.decidedAt || payload.request?.approval?.decidedAt || v.decidedAt || new Date().toISOString()
               }
             : v
         )
@@ -900,11 +1076,21 @@ export function HouseholdProvider({ children }) {
     const handleMovementEvent = (payload = {}) => {
       const passPublicId = payload.passPublicId;
       if (!passPublicId) return;
-      if (payload.event === 'gatePassCheckedOut') {
+      if (payload.event === 'gatePassCheckedIn') {
+        const inAt = payload.checkedInAt || payload.pass?.checkedInAt || new Date().toISOString();
         setData((prev) => ({
           ...prev,
           visitors: (prev.visitors || []).map((v) =>
-            v.passPublicId === passPublicId ? { ...v, status: 'Completed' } : v
+            v.passPublicId === passPublicId ? { ...v, checkedInAt: inAt } : v
+          )
+        }));
+      }
+      if (payload.event === 'gatePassCheckedOut') {
+        const outAt = payload.checkedOutAt || payload.pass?.checkedOutAt || new Date().toISOString();
+        setData((prev) => ({
+          ...prev,
+          visitors: (prev.visitors || []).map((v) =>
+            v.passPublicId === passPublicId ? { ...v, status: 'Completed', exitedAt: outAt } : v
           )
         }));
       }
@@ -1024,12 +1210,17 @@ export function HouseholdProvider({ children }) {
     }
   }, [refreshBackendData, logActivity]);
 
-  const closeServiceRequest = useCallback(async (id) => {
+  const closeServiceRequest = useCallback(async (idOrTicket, reason = '') => {
     try {
-      const matched = serviceRequests.find((s) => s.id === id || s.publicId === id || s.caseOrderId === id);
-      const caseKey = matched?.caseOrderId || (/^(CO-|MNT-)/i.test(String(id || '')) ? id : '');
-      if (String(id).startsWith('SR-') || matched?.publicId) {
-        await residentApi.closeServiceRequest(matched?.publicId || id);
+      const rawId = typeof idOrTicket === 'object' ? (idOrTicket?.publicId || idOrTicket?.id) : idOrTicket;
+      const matched =
+        (typeof idOrTicket === 'object' ? idOrTicket : null) ||
+        serviceRequests.find((s) => s.id === rawId || s.publicId === rawId || s.caseOrderId === rawId);
+      const targetId = matched?.publicId || rawId;
+      const caseKey = matched?.caseOrderId || (/^(CO-|MNT-)/i.test(String(rawId || '')) ? rawId : '');
+      if (String(targetId).startsWith('SR-') || matched?.publicId) {
+        const cleanNote = String(reason || '').trim();
+        await residentApi.closeServiceRequest(targetId, cleanNote ? { reason: cleanNote } : {});
       }
       if (caseKey) {
         await residentApi.updateMaintenanceStatus(caseKey, 'Closed').catch(() => {});
@@ -1041,12 +1232,20 @@ export function HouseholdProvider({ children }) {
     }
   }, [serviceRequests, refreshBackendData]);
 
-  const reopenServiceRequest = useCallback(async (id, reason = 'Issue not resolved; reopened by resident.') => {
+  const reopenServiceRequest = useCallback(async (idOrTicket, reason = '') => {
     try {
-      const matched = serviceRequests.find((s) => s.id === id || s.publicId === id || s.caseOrderId === id);
-      const caseKey = matched?.caseOrderId || (/^(CO-|MNT-)/i.test(String(id || '')) ? id : '');
-      if (String(id).startsWith('SR-') || matched?.publicId) {
-        await residentApi.reopenServiceRequest(matched?.publicId || id, { reason });
+      const cleanReason = String(reason || '').trim();
+      if (!cleanReason) {
+        return { success: false, error: 'Please enter a reason why the work is not done.' };
+      }
+      const rawId = typeof idOrTicket === 'object' ? (idOrTicket?.publicId || idOrTicket?.id) : idOrTicket;
+      const matched =
+        (typeof idOrTicket === 'object' ? idOrTicket : null) ||
+        serviceRequests.find((s) => s.id === rawId || s.publicId === rawId || s.caseOrderId === rawId);
+      const targetId = matched?.publicId || rawId;
+      const caseKey = matched?.caseOrderId || (/^(CO-|MNT-)/i.test(String(rawId || '')) ? rawId : '');
+      if (String(targetId).startsWith('SR-') || matched?.publicId) {
+        await residentApi.reopenServiceRequest(targetId, { reason: cleanReason });
       }
       if (caseKey) {
         await residentApi.updateMaintenanceStatus(caseKey, 'In Progress').catch(() => {});
@@ -1057,6 +1256,62 @@ export function HouseholdProvider({ children }) {
       return { success: false, error: err?.message };
     }
   }, [serviceRequests, refreshBackendData]);
+
+  const fetchServiceRequestsPage = useCallback(
+    async ({ page = 1, limit = 10, status = 'all', category = 'All Categories', search = '' } = {}) => {
+      if (!residentApi.getAccessToken()) {
+        return { items: [], pagination: { page: 1, limit, total: 0, totalPages: 1, hasNext: false, hasPrev: false }, statusCounts: null };
+      }
+      const payload = await residentApi.getServiceRequests(page, limit, { status, category, search });
+      const rawItems = Array.isArray(payload?.data?.items)
+        ? payload.data.items
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload)
+            ? payload
+            : [];
+      const sqlByTicket = sqlByTicketRef.current;
+      const items = rawItems.map((sr) => normalizeServiceRequestRecord(sr, sqlByTicket));
+      const pag = payload?.meta?.pagination || {};
+      const pagination = {
+        page: Number(pag.page || page || 1),
+        limit: Number(pag.limit || limit || 10),
+        total: Number(pag.total ?? items.length),
+        totalPages: Number(pag.totalPages || Math.max(1, Math.ceil((pag.total ?? items.length) / limit))),
+        hasNext: Boolean(pag.hasNext ?? (Number(pag.page || page) < Number(pag.totalPages || 1))),
+        hasPrev: Boolean(pag.hasPrev ?? (Number(pag.page || page) > 1))
+      };
+      if (payload?.meta?.statusCounts) {
+        setServiceStatusCounts(payload.meta.statusCounts);
+      }
+      return {
+        items,
+        pagination,
+        statusCounts: payload?.meta?.statusCounts || null
+      };
+    },
+    []
+  );
+
+  const refreshServiceRequestDetails = useCallback(async (id) => {
+    if (!id || !residentApi.getAccessToken()) return null;
+    try {
+      const payload = await residentApi.getServiceRequestById(id);
+      const raw = payload?.data || payload;
+      if (!raw || typeof raw !== 'object') return null;
+      const normalized = normalizeServiceRequestRecord(raw, sqlByTicketRef.current);
+      setServiceRequests((prev) =>
+        prev.map((item) =>
+          item.id === normalized.id || item.publicId === normalized.publicId
+            ? { ...item, ...normalized }
+            : item
+        )
+      );
+      return normalized;
+    } catch {
+      return null;
+    }
+  }, []);
 
   // ── Gate passes (backed by API) ─────────────────────────────────────────
   const createPassRequest = useCallback(async (passData) => {
@@ -1439,10 +1694,49 @@ export function HouseholdProvider({ children }) {
     saveToStorage(STORAGE_KEY, fresh);
   }, []);
 
+  const resolvedVisitors = useMemo(() => {
+    const memberNameById = {};
+    if (currentUser?.id && currentUser?.name) {
+      memberNameById[String(currentUser.id)] = currentUser.name;
+    }
+    if (currentUser?.userId && currentUser?.name) {
+      memberNameById[String(currentUser.userId)] = currentUser.name;
+    }
+    (data.members || []).forEach((m) => {
+      if (m?.id && m?.name) memberNameById[String(m.id)] = m.name;
+      if (m?.userId && m?.name) memberNameById[String(m.userId)] = m.name;
+    });
+
+    return (data.visitors || []).map((v) => {
+      const rawBy = String(v.decisionBy || '').trim();
+      const rawId = String(v.decisionById || '').trim();
+      const isNumericOnly = (val) => /^\d+$/.test(val);
+
+      let resolvedName = rawBy;
+      if (!resolvedName || isNumericOnly(resolvedName)) {
+        const lookupKey = isNumericOnly(resolvedName) ? resolvedName : rawId;
+        if (lookupKey && memberNameById[lookupKey]) {
+          resolvedName = memberNameById[lookupKey];
+        } else if (v.residentName && !isNumericOnly(v.residentName)) {
+          resolvedName = v.residentName;
+        } else {
+          resolvedName = 'Resident';
+        }
+      }
+
+      return resolvedName === v.decisionBy ? v : { ...v, decisionBy: resolvedName };
+    });
+  }, [data.visitors, data.members, currentUser]);
+
   const contextValue = {
     // Backend-backed
     serviceRequests,
     setServiceRequests,
+    servicePagination,
+    serviceStatusCounts,
+    serviceDataVersion,
+    fetchServiceRequestsPage,
+    refreshServiceRequestDetails,
     preApprovedPasses,
     setPreApprovedPasses,
     flatTenancies,
@@ -1461,8 +1755,11 @@ export function HouseholdProvider({ children }) {
     dismissGateAlert: () => setActiveGateAlert(null),
 
     // Derived counters
-    pendingVisitorsCount: data.visitors.filter((v) => v.status === 'Pending').length,
-    activeServicesCount: serviceRequests.filter((s) => !['Closed', 'Resolved', 'CLOSED', 'RESOLVED'].includes(s.status)).length,
+    pendingVisitorsCount: resolvedVisitors.filter((v) => v.status === 'Pending').length,
+    activeServicesCount:
+      serviceStatusCounts && typeof serviceStatusCounts.active === 'number'
+        ? serviceStatusCounts.active
+        : serviceRequests.filter((s) => !['Closed', 'Resolved', 'Completed', 'Cancelled', 'CLOSED', 'RESOLVED', 'CANCELLED'].includes(s.status)).length,
     activePassesCount: preApprovedPasses.filter((p) => !['REVOKED', 'EXPIRED', 'USED'].includes(p.status)).length,
     vehiclesCount: data.vehicles.length,
     unreadNotificationsCount: data.notifications.filter((n) => !n.isRead).length,
@@ -1475,7 +1772,7 @@ export function HouseholdProvider({ children }) {
     addFamilyMember,
     updateFamilyMember,
     removeFamilyMember,
-    visitors: data.visitors,
+    visitors: resolvedVisitors,
     setVisitors: setField('visitors'),
     decideVisitor,
     vehicles: data.vehicles,

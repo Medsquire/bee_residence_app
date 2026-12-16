@@ -222,7 +222,7 @@ export default function LoginPage() {
                   htmlFor="mobile-number"
                   className="block text-xs font-medium text-slate-800 dark:text-slate-200 mb-2"
                 >
-                  Mobile Number
+                  Mobile Number <span className="text-rose-500">*</span>
                 </label>
                 <div className="flex items-center rounded-2xl bg-white/55 dark:bg-slate-900/55 backdrop-blur-md border border-white/85 dark:border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] focus-within:border-blue-500 focus-within:bg-white/80 dark:focus-within:bg-slate-900/80 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all overflow-hidden">
                   <div className="pl-3.5 pr-3 py-3 flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-sky-300 border-r border-blue-200/70 dark:border-white/15 shrink-0">
@@ -265,7 +265,7 @@ export default function LoginPage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
-                      Enter OTP
+                      Enter OTP <span className="text-rose-500">*</span>
                     </span>
                     <button
                       type="button"

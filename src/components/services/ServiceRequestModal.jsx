@@ -362,7 +362,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     if (!formData.description.trim()) {
       newErrors.description = 'Please describe the problem in detail or use AI Auto-Fill.';
     }
-    if (!formData.preferredDate) {
+    if (formData.complaintScope !== 'Common Area' && !formData.preferredDate) {
       newErrors.preferredDate = 'Please select your preferred date.';
     }
     return newErrors;
@@ -389,6 +389,9 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
         ...formData,
         apartmentName: isOutsideCommon ? 'Outside Area' : formData.apartmentName,
         towerName: isOutsideCommon ? '' : formData.towerName,
+        preferredDate: isCommon ? '' : formData.preferredDate,
+        preferredTimeSlot: isCommon ? '' : formData.preferredTimeSlot,
+        instructions: isCommon ? '' : formData.instructions,
         requiresApproval: isCommon,
         title: derivedTitle,
         photos
@@ -468,8 +471,8 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
             </label>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { value: 'INDIVIDUAL_UNIT', label: 'My Apartment / Unit' },
-                { value: 'Common Area', label: 'Common Area (RWA Approval)' }
+                { value: 'INDIVIDUAL_UNIT', label: 'My Apartment' },
+                { value: 'Common Area', label: 'Common Area' }
               ].map((opt) => {
                 const active = formData.complaintScope === opt.value;
                 return (
@@ -610,7 +613,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
                         name="placeName"
                         value={formData.placeName}
                         onChange={handleChange}
-                        placeholder="Common spot inside apartment/tower (optional, e.g. Lobby, 3rd Floor Corridor, Lift)"
+                        placeholder="Common spot inside apartment/tower (e.g. Lobby, 3rd Floor Corridor, Lift)"
                         className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
                       />
                     </div>
@@ -658,9 +661,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
                   </div>
                 )}
 
-                <p className="text-[11px] text-blue-700 dark:text-sky-300">
-                  Common Area requests go to RWA for approval first. You will receive a Thank You notification once the work is closed.
-                </p>
+               
               </div>
             )}
           </div>
@@ -824,59 +825,61 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
             )}
           </div>
 
-          {/* Preferred Date & Time Slot */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-black dark:text-white mb-1">
-                Preferred Date <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="date"
-                name="preferredDate"
-                min={today}
-                value={formData.preferredDate}
-                onChange={handleChange}
-                className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
-              >
-              </input>
-              {errors.preferredDate && (
-                <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.preferredDate}</p>
-              )}
-            </div>
+          {/* Preferred Date, Time Slot & Entry Instructions (only for Own Flat requests — RWA handles Common Area scheduling) */}
+          {formData.complaintScope !== 'Common Area' && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-black dark:text-white mb-1">
+                    Preferred Date <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    name="preferredDate"
+                    min={today}
+                    value={formData.preferredDate}
+                    onChange={handleChange}
+                    className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                  />
+                  {errors.preferredDate && (
+                    <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.preferredDate}</p>
+                  )}
+                </div>
 
-            <div>
-              <label className="block text-xs font-medium text-black dark:text-white mb-1">
-                Preferred Time Slot <span className="text-rose-500">*</span>
-              </label>
-              <select
-                name="preferredTimeSlot"
-                value={formData.preferredTimeSlot}
-                onChange={handleChange}
-                className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl font-medium text-black dark:text-white focus:outline-none"
-              >
-                {TIME_SLOTS.map((slot) => (
-                  <option key={slot} value={slot}>
-                    {slot}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+                <div>
+                  <label className="block text-xs font-medium text-black dark:text-white mb-1">
+                    Preferred Time Slot <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    name="preferredTimeSlot"
+                    value={formData.preferredTimeSlot}
+                    onChange={handleChange}
+                    className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl font-medium text-black dark:text-white focus:outline-none"
+                  >
+                    {TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          {/* Additional instructions */}
-          <div>
-            <label className="block text-xs font-medium text-black dark:text-white mb-1">
-              Entry Instructions / Notes
-            </label>
-            <input
-              type="text"
-              name="instructions"
-              value={formData.instructions}
-              onChange={handleChange}
-              placeholder="e.g. Please ring bell twice, dog at home"
-              className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-medium text-black dark:text-white mb-1">
+                  Entry Instructions / Notes
+                </label>
+                <input
+                  type="text"
+                  name="instructions"
+                  value={formData.instructions}
+                  onChange={handleChange}
+                  placeholder="e.g. Please ring bell twice, dog at home"
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                />
+              </div>
+            </>
+          )}
 
           {/* Footer: Frosted Glass Icon-Only Action Cards */}
           <FormActionFooter
@@ -893,7 +896,6 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
         onClose={() => setPreviewPhoto(null)}
         src={previewPhoto}
         alt="Service Issue Photo"
-        subtitle={`${formData.category} Service Request`}
       />
     </>
   );

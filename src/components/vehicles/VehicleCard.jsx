@@ -165,7 +165,6 @@ export default function VehicleCard({ vehicle, onEdit }) {
         onClose={() => setIsImageOpen(false)}
         src={vehicle.photo}
         alt={vehicle.makeModel}
-        subtitle={`${vehicle.registrationNumber} • ${vehicle.type}`}
       />
     </>
   );

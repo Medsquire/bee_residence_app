@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function PageHeader({
   title,
-  subtitle,
   badge,
   action,
   inlineAction,
@@ -24,9 +23,6 @@ export default function PageHeader({
               </h1>
               {badge}
             </div>
-            {subtitle && (
-              <p className="text-xs sm:text-sm text-black/75 dark:text-slate-300 mt-0.5 font-normal">{subtitle}</p>
-            )}
           </div>
           {inlineAction && (
             <div className="shrink-0">

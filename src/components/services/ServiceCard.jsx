@@ -23,7 +23,9 @@ import {
   Flame,
   Trees,
   Dumbbell,
-  MapPin
+  MapPin,
+  CheckCheck,
+  RotateCcw
 } from 'lucide-react';
 
 const CATEGORY_ICONS = {
@@ -90,7 +92,7 @@ const STATUS_VARIANTS = {
 /**
  * Slim classified frosted-glass card for maintenance & home service requests.
  */
-export default function ServiceCard({ ticket, onInspect }) {
+export default function ServiceCard({ ticket, onInspect, onDoneClick, onNotDoneClick }) {
   const CategoryIcon = CATEGORY_ICONS[ticket.category] || Wrench;
   const slotWindow = (ticket.preferredTimeSlot || '').split(' ')[0];
 
@@ -196,6 +198,33 @@ export default function ServiceCard({ ticket, onInspect }) {
           </span>
         )}
       </div>
+
+      {ticket.status === 'Completed' && (onDoneClick || onNotDoneClick) && (
+        <div className="relative z-10 grid grid-cols-2 gap-2 pt-1.5 border-t border-blue-100/60 dark:border-slate-700/70">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDoneClick ? onDoneClick(ticket) : onInspect(ticket);
+            }}
+            className="h-8 px-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 shadow-xs hover:from-emerald-700 hover:to-teal-600 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <CheckCheck className="w-3.5 h-3.5" />
+            <span>Done</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNotDoneClick ? onNotDoneClick(ticket) : onInspect(ticket);
+            }}
+            className="h-8 px-2.5 rounded-xl bg-white/85 dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-[11px] font-semibold inline-flex items-center justify-center gap-1 hover:bg-amber-50 dark:hover:bg-amber-950/50 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Not Done</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

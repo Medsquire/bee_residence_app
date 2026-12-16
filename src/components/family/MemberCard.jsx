@@ -128,11 +128,10 @@ export default function MemberCard({ member, onEdit }) {
             <button
               type="button"
               onClick={handleSwitchToThisMember}
-              className="text-[11px] font-medium text-blue-700 dark:text-sky-300 hover:text-blue-900 bg-white/85 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-              title="Test application as this family member"
+               title="Test application as this family member"
             >
-              <Sparkles className="w-3 h-3 text-blue-600 dark:text-sky-400" strokeWidth={1.5} />
-              <span>Switch User</span>
+              
+             
             </button>
           )}
 
@@ -178,7 +177,6 @@ export default function MemberCard({ member, onEdit }) {
         onClose={() => setIsImageOpen(false)}
         src={avatarUrl}
         alt={member.name}
-        subtitle={member.relationship}
       />
     </>
   );

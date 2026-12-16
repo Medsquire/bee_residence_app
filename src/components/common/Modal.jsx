@@ -5,7 +5,6 @@ export default function Modal({
   isOpen,
   onClose,
   title,
-  subtitle,
   children,
   maxWidth = 'max-w-xl',
   showClose = true
@@ -52,7 +51,6 @@ export default function Modal({
             <div className="flex items-center justify-between border-b border-white/55 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-3.5 bg-white/25 dark:bg-slate-800/30">
               <div className="pr-4 min-w-0">
                 {title && <h3 className="text-base sm:text-lg font-medium text-black dark:text-white truncate">{title}</h3>}
-                {subtitle && <p className="text-xs text-black/75 dark:text-slate-300 mt-0.5 truncate">{subtitle}</p>}
               </div>
               {showClose && (
                 <button

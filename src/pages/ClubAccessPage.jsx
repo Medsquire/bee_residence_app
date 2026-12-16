@@ -217,11 +217,6 @@ export default function ClubAccessPage() {
                   ? 'No Confirmed Reservations'
                   : 'No Facility Reservations'
               }
-              description={
-                bookingFilter === 'pending'
-                  ? 'All your facility reservations have been reviewed and approved by RWA.'
-                  : 'You have no facility bookings under this filter. Reserve an amenity above!'
-              }
               icon={CalendarDays}
               actionLabel="Book a Facility"
               onAction={() => handleOpenBooking(null)}

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
+import ProfileAvatar from '../common/ProfileAvatar';
 import beeLogo from '../../assets/bee-property-logo.jpg';
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -194,10 +195,12 @@ export default function Sidebar({ isOpen, onClose }) {
         <div className="relative p-3.5 border-t border-white/55 dark:border-white/10">
           <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white/45 dark:bg-slate-800/45 backdrop-blur-md border border-white/75 dark:border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
             <div className="flex items-center gap-2.5 min-w-0">
-              <img
-                src={currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150'}
-                alt={currentUser?.name}
-                className="w-9 h-9 rounded-full object-cover ring-2 ring-white/80 dark:ring-sky-400/35"
+              <ProfileAvatar
+                src={currentUser?.avatar}
+                name={currentUser?.name || 'Resident'}
+                sizeClass="w-9 h-9"
+                textClass="text-sm font-semibold"
+                className="ring-2 ring-white/80 dark:ring-sky-400/35"
               />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-black dark:text-white truncate">{currentUser?.name}</p>

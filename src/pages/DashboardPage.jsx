@@ -231,7 +231,11 @@ export default function DashboardPage() {
       {/* Modal Dialogs */}
       <VisitorDetailsModal
         isOpen={!!activeVisitorDetails}
-        visitor={activeVisitorDetails}
+        visitor={
+          activeVisitorDetails
+            ? visitors.find((v) => v.id === activeVisitorDetails.id) || activeVisitorDetails
+            : null
+        }
         onClose={() => setActiveVisitorDetails(null)}
         onActionClick={(dec) => {
           const v = activeVisitorDetails;

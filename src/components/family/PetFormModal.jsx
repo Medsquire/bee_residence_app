@@ -11,7 +11,8 @@ import {
   Camera,
   X,
   Upload,
-  Sparkles
+  Sparkles,
+  Users
 } from 'lucide-react';
 
 const PET_SPECIES_OPTIONS = [
@@ -24,7 +25,7 @@ const PET_SPECIES_OPTIONS = [
   'Other'
 ];
 
-export default function PetFormModal({ isOpen, onClose, petToEdit = null }) {
+export default function PetFormModal({ isOpen, onClose, petToEdit = null, onSwitchToMember = null }) {
   const { currentUser } = useAuth();
   const { addPet, updatePet } = useHousehold();
   const { addToast } = useToast();
@@ -177,15 +178,34 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null }) {
       isOpen={isOpen}
       onClose={onClose}
       title={isEditing ? 'Edit Pet Profile' : 'Register Household Pet'}
-      subtitle="Register your pet for society pet park access and security clearance."
       maxWidth="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
+        {!isEditing && typeof onSwitchToMember === 'function' && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-blue-50/70 dark:bg-slate-800/75 border border-blue-100/80 dark:border-slate-700/75">
+            <button
+              type="button"
+              onClick={onSwitchToMember}
+              className="h-9 px-3 rounded-xl text-black/70 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-slate-700/60 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Users className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <span>Family Member</span>
+            </button>
+            <button
+              type="button"
+              className="h-9 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs"
+            >
+              <Heart className="w-3.5 h-3.5" />
+              <span>Household Pet</span>
+            </button>
+          </div>
+        )}
+
         {/* Name & Species */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
-              Pet Name *
+              Pet Name <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -204,7 +224,7 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null }) {
 
           <div>
             <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
-              Species *
+              Species <span className="text-rose-500">*</span>
             </label>
             <select
               value={formData.species}
@@ -284,7 +304,7 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider mb-1.5">
-              Microchip Number (Optional)
+              Microchip Number
             </label>
             <input
               type="text"
@@ -313,9 +333,7 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null }) {
         <div className="p-3 rounded-xl bg-white/60 dark:bg-slate-900/40 border border-white/80 dark:border-slate-800 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-black dark:text-white">Vaccination Status</p>
-            <p className="text-[11px] text-black/60 dark:text-slate-400">
-              Vaccination verified against rabies and core canine/feline vaccines
-            </p>
+          
           </div>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
@@ -331,7 +349,7 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null }) {
         {/* Pet Photo Upload */}
         <div className="space-y-1.5">
           <label className="block text-xs font-semibold text-black dark:text-white uppercase tracking-wider">
-            Pet Photo (Optional)
+            Pet Photo
           </label>
           <div className="flex items-center gap-3">
             {formData.photo ? (
