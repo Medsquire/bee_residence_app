@@ -99,3 +99,49 @@
 .bee-shimmer-table-row:last-child {
   border-bottom: none;
 }
+
+.bee-global-shimmer-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: hidden;
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.bee-global-shimmer-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(37, 99, 235, 0.15) 0%,
+    rgba(56, 189, 248, 0.95) 45%,
+    rgba(37, 99, 235, 0.95) 55%,
+    rgba(37, 99, 235, 0.15) 100%
+  );
+  background-size: 200% 100%;
+  animation: beeShimmerSweep 1s ease-in-out infinite;
+}
+
+.bee-btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.bee-btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: beeShimmerSweep 1.1s ease-in-out infinite;
+  pointer-events: none;
+}

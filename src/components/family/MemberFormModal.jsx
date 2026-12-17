@@ -4,6 +4,7 @@ import FormActionFooter from '../common/FormActionFooter';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
+import { sanitizeTenDigitPhone, isValidTenDigitPhone } from '../../utils/formatters';
 import { User, Phone, Mail, Users, Heart } from 'lucide-react';
 
 const RELATIONSHIPS = ['Spouse', 'Parent', 'Child', 'Sibling', 'Tenant', 'Other'];
@@ -30,7 +31,7 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null, 
     if (memberToEdit) {
       setFormData({
         name: memberToEdit.name,
-        phone: memberToEdit.phone,
+        phone: sanitizeTenDigitPhone(memberToEdit.phone, true),
         email: memberToEdit.email || '',
         relationship: memberToEdit.relationship || 'Spouse',
         role: memberToEdit.role || 'MEMBER'
@@ -49,7 +50,8 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null, 
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const nextValue = name === 'phone' ? sanitizeTenDigitPhone(value) : value;
+    setFormData((prev) => ({ ...prev, [name]: nextValue }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: null }));
     }
@@ -60,11 +62,8 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null, 
     if (!formData.name.trim()) newErrors.name = 'Full name is required.';
     if (!formData.phone.trim()) {
       newErrors.phone = 'Mobile phone number is required.';
-    } else {
-      const digits = formData.phone.replace(/\D/g, '');
-      if (digits.length < 10) {
-        newErrors.phone = 'Please provide a valid 10-digit mobile number.';
-      }
+    } else if (!isValidTenDigitPhone(formData.phone)) {
+      newErrors.phone = 'Please provide a valid 10-digit mobile number.';
     }
     return newErrors;
   };
@@ -173,6 +172,8 @@ export default function MemberFormModal({ isOpen, onClose, memberToEdit = null, 
               <Phone className="w-4 h-4 text-blue-600 dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none" strokeWidth={1.5} />
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={10}
                 name="phone"
                 value={formData.phone}
                 onChange={handleChange}

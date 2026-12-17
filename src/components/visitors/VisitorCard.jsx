@@ -11,12 +11,24 @@ import {
   Eye,
   Check,
   X,
-  ChevronRight
+  ChevronRight,
+  Loader2
 } from 'lucide-react';
 
 export default function VisitorCard({ visitor, onInspect, onDecision }) {
   const [isImageOpen, setIsImageOpen] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState(null);
   const isPending = visitor.status === 'Pending';
+
+  const triggerDecision = async (decision) => {
+    if (pendingDecision) return;
+    setPendingDecision(decision);
+    try {
+      await onDecision(visitor, decision);
+    } finally {
+      setPendingDecision(null);
+    }
+  };
   const photoUrl =
     visitor.photo ||
     'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=200';
@@ -142,28 +154,42 @@ export default function VisitorCard({ visitor, onInspect, onDecision }) {
           <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-white/45 dark:bg-slate-900/45 backdrop-blur-md border border-white/80 dark:border-slate-700/70 shadow-xs">
             <button
               type="button"
+              disabled={Boolean(pendingDecision)}
               onClick={(e) => {
                 e.stopPropagation();
-                onDecision(visitor, 'Rejected');
+                triggerDecision('Rejected');
               }}
               title="Reject Entry"
               aria-label="Reject Entry"
-              className="h-10 sm:h-11 rounded-xl bg-rose-50/80 dark:bg-rose-950/50 backdrop-blur-md border border-rose-200/80 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center justify-center active:scale-[0.96] transition-all cursor-pointer"
+              className={`h-10 sm:h-11 rounded-xl bg-rose-50/80 dark:bg-rose-950/50 backdrop-blur-md border border-rose-200/80 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 inline-flex items-center justify-center active:scale-[0.96] transition-all disabled:opacity-60 cursor-pointer ${
+                pendingDecision === 'Rejected' ? 'bee-btn-shimmer' : ''
+              }`}
             >
-              <X className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={2.4} />
+              {pendingDecision === 'Rejected' ? (
+                <Loader2 className="w-5 h-5 animate-spin" strokeWidth={2.2} />
+              ) : (
+                <X className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={2.4} />
+              )}
             </button>
 
             <button
               type="button"
+              disabled={Boolean(pendingDecision)}
               onClick={(e) => {
                 e.stopPropagation();
-                onDecision(visitor, 'Approved');
+                triggerDecision('Approved');
               }}
               title="Approve Entry"
               aria-label="Approve Entry"
-              className="h-10 sm:h-11 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 backdrop-blur-md border border-blue-400/40 text-white shadow-xs shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 inline-flex items-center justify-center active:scale-[0.96] transition-all cursor-pointer"
+              className={`h-10 sm:h-11 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 backdrop-blur-md border border-blue-400/40 text-white shadow-xs shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 inline-flex items-center justify-center active:scale-[0.96] transition-all disabled:opacity-60 cursor-pointer ${
+                pendingDecision === 'Approved' ? 'bee-btn-shimmer' : ''
+              }`}
             >
-              <Check className="w-5.5 h-5.5 sm:w-6 sm:h-6" strokeWidth={2.6} />
+              {pendingDecision === 'Approved' ? (
+                <Loader2 className="w-5 h-5 animate-spin" strokeWidth={2.2} />
+              ) : (
+                <Check className="w-5.5 h-5.5 sm:w-6 sm:h-6" strokeWidth={2.6} />
+              )}
             </button>
           </div>
         </div>

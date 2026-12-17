@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HouseholdProvider } from './context/HouseholdContext';
 import { ToastProvider } from './context/ToastContext';
+import { GlobalApiShimmerBar } from './components/common/Shimmer';
 
 import Layout from './components/layout/Layout';
 import LoginPage from './pages/LoginPage';
@@ -105,6 +106,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
+      <GlobalApiShimmerBar />
       <ToastProvider>
         <AuthProvider>
           <HouseholdProvider>

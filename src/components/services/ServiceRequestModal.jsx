@@ -158,7 +158,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
   const [liveProperties, setLiveProperties] = useState([]);
 
   useEffect(() => {
-    if (!isOpen && liveProperties.length > 0 && issueCategories.length > 0) return;
+    if (!isOpen || (liveProperties.length > 0 && issueCategories.length > 0)) return;
     let cancelled = false;
     residentApi.getIssueCategories('Active')
       .then((res) => {
@@ -381,9 +381,16 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
     try {
       const isCommon = formData.complaintScope === 'Common Area';
       const isOutsideCommon = isCommon && formData.commonAreaType === 'OUTSIDE';
-      const derivedTitle = formData.description.trim()
-        ? formData.description.trim().split(/[.\n]/)[0].slice(0, 50)
-        : `${formData.category} Service Request`;
+      const rawSentence = formData.description.trim().split(/[.\n]/)[0].trim();
+      let derivedTitle = `${formData.category} Service Request`;
+      if (rawSentence) {
+        if (rawSentence.length <= 65) {
+          derivedTitle = rawSentence;
+        } else {
+          const wordCut = rawSentence.slice(0, 65).replace(/\s+\S*$/, '').trim();
+          derivedTitle = wordCut || rawSentence.slice(0, 65);
+        }
+      }
 
       const ticketPayload = {
         ...formData,
@@ -630,7 +637,7 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
                           name="placeName"
                           value={formData.placeName}
                           onChange={handleChange}
-                          placeholder="e.g. Park, Swimming Pool, Clubhouse, Main Gate, Parking"
+                          placeholder="e.g. Park, Clubhouse, Main Gate, Parking"
                           className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
                         />
                       </div>
@@ -638,8 +645,8 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
                         <p className="text-[11px] text-rose-500 mt-0.5">{errors.placeName}</p>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {['Park', 'Swimming Pool', 'Clubhouse', 'Main Gate', 'Parking', 'Garden', 'Play Area'].map((place) => (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {['Park', 'Clubhouse', 'Main Gate', 'Parking', 'Garden', 'Play Area'].map((place) => (
                         <button
                           key={place}
                           type="button"
@@ -647,14 +654,14 @@ export default function ServiceRequestModal({ isOpen, onClose }) {
                             setFormData((prev) => ({ ...prev, placeName: place }));
                             if (errors.placeName) setErrors((prev) => ({ ...prev, placeName: null }));
                           }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer transition-all ${
+                          className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-full text-[11px] font-medium border cursor-pointer transition-all truncate ${
                             formData.placeName === place
                               ? 'bg-blue-600 text-white border-blue-600'
                               : 'bg-white/75 dark:bg-slate-900/60 text-black/75 dark:text-slate-300 border-blue-200/70 dark:border-slate-700'
                           }`}
                         >
-                          <MapPin className="w-2.5 h-2.5" />
-                          <span>{place}</span>
+                          <MapPin className="w-2.5 h-2.5 shrink-0" />
+                          <span className="truncate">{place}</span>
                         </button>
                       ))}
                     </div>

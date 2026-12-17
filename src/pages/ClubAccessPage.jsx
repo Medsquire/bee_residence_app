@@ -35,6 +35,7 @@ export default function ClubAccessPage() {
   const [selectedAmenity, setSelectedAmenity] = useState(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [bookingToCancel, setBookingToCancel] = useState(null);
+  const [cancellingBooking, setCancellingBooking] = useState(false);
 
   const pendingBookings = amenityBookings.filter((b) => b.status === 'Pending');
   const confirmedBookings = amenityBookings.filter((b) => b.status === 'Confirmed');
@@ -62,15 +63,20 @@ export default function ClubAccessPage() {
 
   const handleConfirmCancelBooking = async () => {
     if (!bookingToCancel) return;
-    const res = await cancelAmenityBooking(bookingToCancel.id, currentUser);
-    if (res?.success) {
-      addToast({
-        title: 'Booking Cancelled',
-        message: `Reservation ${bookingToCancel.bookingRef} has been cancelled.`,
-        type: 'info'
-      });
+    setCancellingBooking(true);
+    try {
+      const res = await cancelAmenityBooking(bookingToCancel.id, currentUser);
+      if (res?.success) {
+        addToast({
+          title: 'Booking Cancelled',
+          message: `Reservation ${bookingToCancel.bookingRef} has been cancelled.`,
+          type: 'info'
+        });
+      }
+      setBookingToCancel(null);
+    } finally {
+      setCancellingBooking(false);
     }
-    setBookingToCancel(null);
   };
 
   return (
@@ -442,7 +448,8 @@ export default function ClubAccessPage() {
         title="Cancel Facility Booking?"
         message={`Are you sure you want to cancel your reservation for ${bookingToCancel?.amenityName} on ${bookingToCancel?.date}?`}
         confirmText="Yes, Cancel"
-        confirmVariant="danger"
+        variant="danger"
+        loading={cancellingBooking}
       />
     </div>
   );

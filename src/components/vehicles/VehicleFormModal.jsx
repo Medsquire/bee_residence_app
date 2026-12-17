@@ -93,7 +93,7 @@ export default function VehicleFormModal({ isOpen, onClose, vehicleToEdit = null
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
@@ -102,48 +102,49 @@ export default function VehicleFormModal({ isOpen, onClose, vehicleToEdit = null
     }
 
     setSubmitting(true);
-    const owner = members.find((m) => m.id === formData.ownerId) || currentUser;
+    try {
+      const owner = members.find((m) => m.id === formData.ownerId) || currentUser;
 
-    if (isEditing) {
-      updateVehicle(vehicleToEdit.id, {
-        ...formData,
-        ownerName: owner?.name,
-        registrationNumber: formData.registrationNumber.toUpperCase()
-      });
-      addToast({
-        title: 'Vehicle Updated',
-        message: `${formData.registrationNumber.toUpperCase()} updated successfully.`,
-        type: 'success'
-      });
-      onClose();
-      setSubmitting(false);
-    } else {
-      const res = addVehicle(
-        {
+      if (isEditing) {
+        await updateVehicle(vehicleToEdit.id, {
           ...formData,
           ownerName: owner?.name,
           registrationNumber: formData.registrationNumber.toUpperCase()
-        },
-        currentUser
-      );
-
-      if (!res.success) {
-        setErrors({ registrationNumber: res.error });
-        addToast({
-          title: 'Duplicate Vehicle Error',
-          message: res.error,
-          type: 'error'
         });
-        setSubmitting(false);
-        return;
-      }
+        addToast({
+          title: 'Vehicle Updated',
+          message: `${formData.registrationNumber.toUpperCase()} updated successfully.`,
+          type: 'success'
+        });
+        onClose();
+      } else {
+        const res = await addVehicle(
+          {
+            ...formData,
+            ownerName: owner?.name,
+            registrationNumber: formData.registrationNumber.toUpperCase()
+          },
+          currentUser
+        );
 
-      addToast({
-        title: 'Vehicle Registered!',
-        message: `${formData.registrationNumber.toUpperCase()} added to Flat 1204.`,
-        type: 'success'
-      });
-      onClose();
+        if (!res?.success) {
+          setErrors({ registrationNumber: res?.error || 'Unable to register vehicle.' });
+          addToast({
+            title: 'Vehicle Registration Error',
+            message: res?.error || 'Unable to register vehicle.',
+            type: 'error'
+          });
+          return;
+        }
+
+        addToast({
+          title: 'Vehicle Registered!',
+          message: `${formData.registrationNumber.toUpperCase()} registered successfully.`,
+          type: 'success'
+        });
+        onClose();
+      }
+    } finally {
       setSubmitting(false);
     }
   };

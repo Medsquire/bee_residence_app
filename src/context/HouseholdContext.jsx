@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import residentApi from '../services/residentApi';
 import { createResidentGateSocket } from '../services/gateSocket';
 import { useAuth } from './AuthContext';
@@ -16,6 +17,30 @@ import {
 // Storage key for local-only state (service requests, visitors, gate passes backed by API are always fresh)
 const STORAGE_KEY = 'bee_residence_household_store_v2';
 const PASS_SECRET_CACHE_KEY = 'bee_residence_pass_secrets_v1';
+
+const ROUTE_SCOPE_NEEDS = {
+  dashboard: ['services', 'visitors', 'notifications', 'vehicles', 'members'],
+  visitors: ['visitors'],
+  services: ['services', 'maintenance'],
+  vehicles: ['vehicles'],
+  family: ['members', 'pets'],
+  club: ['club'],
+  notifications: ['notifications', 'announcements'],
+  profile: ['tenancies']
+};
+
+function resolveRouteScope(pathname = '') {
+  if (!pathname || pathname === '/login') return null;
+  if (pathname === '/' || pathname.startsWith('/dashboard')) return 'dashboard';
+  if (pathname.startsWith('/visitors') || pathname.startsWith('/pre-approved')) return 'visitors';
+  if (pathname.startsWith('/services')) return 'services';
+  if (pathname.startsWith('/vehicles')) return 'vehicles';
+  if (pathname.startsWith('/family')) return 'family';
+  if (pathname.startsWith('/club-access')) return 'club';
+  if (pathname.startsWith('/notifications')) return 'notifications';
+  if (pathname.startsWith('/profile')) return 'profile';
+  return null;
+}
 
 function readPassSecrets() {
   try {
@@ -264,6 +289,8 @@ const HouseholdContext = createContext(null);
 
 export function HouseholdProvider({ children }) {
   const { currentUser, syncProfile } = useAuth();
+  const location = useLocation();
+  const routeScope = resolveRouteScope(location.pathname);
   // Backend-backed states (hydrated from API)
   const [serviceRequests, setServiceRequests] = useState([]);
   const [servicePagination, setServicePagination] = useState({
@@ -281,7 +308,10 @@ export function HouseholdProvider({ children }) {
   const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(() => Boolean(residentApi.getAccessToken()));
-  const hasLoadedOnceRef = useRef(false);
+  const loadedScopesRef = useRef(new Set());
+  const inFlightScopesRef = useRef(new Set());
+  const activeRouteScopeRef = useRef(routeScope);
+  activeRouteScopeRef.current = routeScope;
   const [activeGateAlert, setActiveGateAlert] = useState(null);
   const seenVisitorRingsRef = useRef({});
   const seenPendingIdsRef = useRef(null);
@@ -366,18 +396,46 @@ export function HouseholdProvider({ children }) {
   currentUserRef.current = currentUser;
   const syncProfileRef = useRef(syncProfile);
   syncProfileRef.current = syncProfile;
-  const backendRefreshInFlightRef = useRef(false);
 
-  const refreshBackendData = useCallback(async () => {
+  const refreshBackendData = useCallback(async (scopeOverride) => {
     const hasToken = Boolean(residentApi.getAccessToken());
-    if (!hasToken || backendRefreshInFlightRef.current) {
-      if (!hasToken) setIsLoadingBackend(false);
+    const targetScope =
+      typeof scopeOverride === 'string' && ROUTE_SCOPE_NEEDS[scopeOverride]
+        ? scopeOverride
+        : activeRouteScopeRef.current;
+
+    if (!hasToken || !targetScope) {
+      setIsInitialLoading(false);
+      setIsLoadingBackend(false);
       return;
     }
-    backendRefreshInFlightRef.current = true;
+
+    if (inFlightScopesRef.current.has(targetScope)) {
+      return;
+    }
+
+    const needs = new Set(ROUTE_SCOPE_NEEDS[targetScope] || []);
+    inFlightScopesRef.current.add(targetScope);
     setIsLoadingBackend(true);
     try {
       const userSnapshot = currentUserRef.current;
+      const liveMe = userSnapshot;
+      const isPrivacyLocked = Boolean(liveMe?.isOwnerPrivacyRestricted);
+
+      if (isPrivacyLocked && !needs.has('tenancies')) {
+        setServiceRequests([]);
+        setPreApprovedPasses([]);
+        setData((prev) => ({
+          ...prev,
+          visitors: [],
+          vehicles: [],
+          pets: [],
+          members: [],
+          amenityBookings: []
+        }));
+        return;
+      }
+
       const hhState = dataRef.current.household || {};
       const activePropertyId = userSnapshot?.propertyId || hhState.propertyId || '';
       const activeHouseholdId = userSnapshot?.householdId || hhState.householdId || '';
@@ -387,31 +445,24 @@ export function HouseholdProvider({ children }) {
         (String(activeHouseholdId).startsWith('flat-') ? String(activeHouseholdId).slice(5) : '');
       const activeFlatNumber = userSnapshot?.flatNumber || hhState.flatNumber || '';
 
-      const [meRes, srRes, maintRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
-        residentApi.getMe(),
-        residentApi.getServiceRequests(1, 10),
-        residentApi.getMaintenanceRequests().catch(() => null),
-        residentApi.getGatePasses(),
-        residentApi.getGatePassRequests(),
-        residentApi.getAmenities(undefined, activePropertyId || undefined),
-        residentApi.getAmenityBookings(activePropertyId || undefined),
-        residentApi.getAnnouncements(),
-        residentApi.getNotifications(),
-        residentApi.getVehicles(),
-        residentApi.getPets(),
-        activePropertyId
+      const [srRes, maintRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
+        needs.has('services') ? residentApi.getServiceRequests(1, 10) : Promise.resolve(null),
+        needs.has('maintenance') ? residentApi.getMaintenanceRequests().catch(() => null) : Promise.resolve(null),
+        needs.has('visitors') ? residentApi.getGatePasses() : Promise.resolve(null),
+        needs.has('visitors') ? residentApi.getGatePassRequests() : Promise.resolve(null),
+        needs.has('club') ? residentApi.getAmenities(undefined, activePropertyId || undefined) : Promise.resolve(null),
+        needs.has('club') ? residentApi.getAmenityBookings(activePropertyId || undefined) : Promise.resolve(null),
+        needs.has('announcements') ? residentApi.getAnnouncements() : Promise.resolve(null),
+        needs.has('notifications') ? residentApi.getNotifications() : Promise.resolve(null),
+        needs.has('vehicles') ? residentApi.getVehicles() : Promise.resolve(null),
+        needs.has('pets') ? residentApi.getPets() : Promise.resolve(null),
+        needs.has('members') && activePropertyId
           ? residentApi.getResidents(activePropertyId, activeFlatId || undefined)
           : Promise.resolve(null),
-        activePropertyId && activeFlatId
+        needs.has('tenancies') && activePropertyId && activeFlatId
           ? residentApi.getFlatTenancies(activePropertyId, activeFlatId)
           : Promise.resolve(null)
       ]);
-
-      const liveMe = meRes.status === 'fulfilled' && meRes.value ? meRes.value : userSnapshot;
-      if (meRes.status === 'fulfilled' && meRes.value) {
-        syncProfileRef.current?.(meRes.value);
-      }
-      const isPrivacyLocked = Boolean(liveMe?.isOwnerPrivacyRestricted);
 
       if (tenanciesRes.status === 'fulfilled' && tenanciesRes.value) {
         const tRows = Array.isArray(tenanciesRes.value?.data)
@@ -678,7 +729,7 @@ export function HouseholdProvider({ children }) {
       const rawAm = extractArr(amenitiesRes);
       const effectivePropId = liveMe?.propertyId || activePropertyId || '';
       const propAm =
-        effectivePropId && String(effectivePropId) !== String(activePropertyId || '')
+        needs.has('club') && effectivePropId && String(effectivePropId) !== String(activePropertyId || '')
           ? await residentApi.getAmenities(undefined, effectivePropId).then((p) => (Array.isArray(p?.data) ? p.data : Array.isArray(p) ? p : null)).catch(() => null)
           : null;
       const amSource = propAm || rawAm;
@@ -804,10 +855,12 @@ export function HouseholdProvider({ children }) {
       }
     } catch { /* background refresh, fail silently */ }
     finally {
-      backendRefreshInFlightRef.current = false;
-      hasLoadedOnceRef.current = true;
-      setIsInitialLoading(false);
-      setIsLoadingBackend(false);
+      inFlightScopesRef.current.delete(targetScope);
+      loadedScopesRef.current.add(targetScope);
+      if (targetScope === activeRouteScopeRef.current || inFlightScopesRef.current.size === 0) {
+        setIsInitialLoading(false);
+      }
+      setIsLoadingBackend(inFlightScopesRef.current.size > 0);
     }
   }, []);
 
@@ -911,6 +964,24 @@ export function HouseholdProvider({ children }) {
   }, [applyGateRequestAlerts]);
 
   useEffect(() => {
+    loadedScopesRef.current.clear();
+    inFlightScopesRef.current.clear();
+  }, [activeUserKey]);
+
+  useEffect(() => {
+    const token = residentApi.getAccessToken();
+    if (!activeUserKey || !token || !routeScope) {
+      setIsInitialLoading(false);
+      return;
+    }
+
+    if (!loadedScopesRef.current.has(routeScope)) {
+      setIsInitialLoading(true);
+    }
+    refreshBackendData(routeScope);
+  }, [activeUserKey, routeScope, refreshBackendData]);
+
+  useEffect(() => {
     const token = residentApi.getAccessToken();
     if (!activeUserKey || !token) return undefined;
 
@@ -926,9 +997,6 @@ export function HouseholdProvider({ children }) {
       householdId: currentUserRef.current?.householdId || '',
       flatNumber: currentUserRef.current?.flatNumber || ''
     });
-
-    if (!hasLoadedOnceRef.current) setIsInitialLoading(true);
-    refreshBackendData();
 
     // Replace periodic polling with authenticated Socket.IO real-time events
     const socket = createResidentGateSocket(token);
@@ -1117,7 +1185,7 @@ export function HouseholdProvider({ children }) {
       socket.off('gatePassCheckedOut', handleMovementEvent);
       socket.disconnect();
     };
-  }, [activeUserKey, refreshBackendData, syncPendingGateRequestsOnce]);
+  }, [activeUserKey, syncPendingGateRequestsOnce]);
 
   // ── Visitor decisions (backed by live REST security-decision API) ───────
   const decideVisitor = useCallback(async (visitorId, decision, note = '', user) => {
@@ -1139,7 +1207,7 @@ export function HouseholdProvider({ children }) {
         : 'APPROVE';
     try {
       await residentApi.decideAccessRequest(requestId, apiDecision);
-      await refreshBackendData();
+      await refreshBackendData('visitors');
       logActivity(
         user?.name || 'Resident',
         user?.role || 'RESIDENT',
@@ -1195,7 +1263,7 @@ export function HouseholdProvider({ children }) {
         preferredDate: requestData.preferredDate,
         preferredTimeSlot: requestData.preferredTimeSlot
       });
-      await refreshBackendData();
+      await refreshBackendData('services');
       logActivity(
         userObj.name || 'Resident',
         'RESIDENT',
@@ -1225,7 +1293,7 @@ export function HouseholdProvider({ children }) {
       if (caseKey) {
         await residentApi.updateMaintenanceStatus(caseKey, 'Closed').catch(() => {});
       }
-      await refreshBackendData();
+      await refreshBackendData('services');
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message };
@@ -1250,7 +1318,7 @@ export function HouseholdProvider({ children }) {
       if (caseKey) {
         await residentApi.updateMaintenanceStatus(caseKey, 'In Progress').catch(() => {});
       }
-      await refreshBackendData();
+      await refreshBackendData('services');
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message };
@@ -1357,7 +1425,7 @@ export function HouseholdProvider({ children }) {
           qrPayload
         });
       }
-      await refreshBackendData();
+      await refreshBackendData('visitors');
       return {
         success: true,
         id: passId,
@@ -1376,7 +1444,7 @@ export function HouseholdProvider({ children }) {
   const revokePass = useCallback(async (passId) => {
     try {
       await residentApi.revokeGatePass(passId);
-      await refreshBackendData();
+      await refreshBackendData('visitors');
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message };
@@ -1386,7 +1454,7 @@ export function HouseholdProvider({ children }) {
   const approvePassRequest = useCallback(async (id, body = {}) => {
     try {
       await residentApi.approveGatePassRequest(id, body);
-      await refreshBackendData();
+      await refreshBackendData('visitors');
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message };
@@ -1396,7 +1464,7 @@ export function HouseholdProvider({ children }) {
   const rejectPassRequest = useCallback(async (id, body = {}) => {
     try {
       await residentApi.rejectGatePassRequest(id, body);
-      await refreshBackendData();
+      await refreshBackendData('visitors');
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message };
@@ -1528,7 +1596,7 @@ export function HouseholdProvider({ children }) {
         flatNumber: r?.flatNumber || flatNumber
       };
       setData((prev) => ({ ...prev, members: [...prev.members, normalized] }));
-      await refreshBackendData();
+      await refreshBackendData('family');
       return { success: true, member: normalized };
     } catch (err) {
       return { success: false, error: err?.message || 'Unable to add family member.' };
@@ -1580,7 +1648,7 @@ export function HouseholdProvider({ children }) {
         leaseEndDate: tenantForm.leaseEndDate || null,
         notes: tenantForm.notes || null
       });
-      await refreshBackendData();
+      await refreshBackendData('profile');
       return { success: true, tenancy: payload?.data ?? payload };
     } catch (err) {
       return { success: false, error: err?.message || 'Unable to submit tenant update request.' };

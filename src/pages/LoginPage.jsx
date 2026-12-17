@@ -9,6 +9,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { sanitizeTenDigitPhone, isValidTenDigitPhone } from '../utils/formatters';
 import beeLogo from '../assets/bee-property-logo.jpg';
 
 const EMPTY_OTP = ['', '', '', '', '', ''];
@@ -32,7 +33,7 @@ export default function LoginPage() {
     : `+91 ${phone}`;
 
   const handlePhoneChange = (e) => {
-    const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
+    const cleaned = sanitizeTenDigitPhone(e.target.value);
     setPhone(cleaned);
     if (error) setError('');
   };
@@ -47,7 +48,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
 
-    if (phone.length !== 10) {
+    if (!isValidTenDigitPhone(phone)) {
       setError('Please enter a valid 10-digit mobile number.');
       return;
     }
@@ -309,7 +310,9 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600/90 to-sky-500/85 hover:from-blue-600 hover:to-sky-500 border border-white/55 text-white text-sm font-semibold shadow-[0_12px_28px_-6px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+              className={`w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600/90 to-sky-500/85 hover:from-blue-600 hover:to-sky-500 border border-white/55 text-white text-sm font-semibold shadow-[0_12px_28px_-6px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(255,255,255,0.45)] backdrop-blur-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${
+                loading ? 'bee-btn-shimmer' : ''
+              }`}
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

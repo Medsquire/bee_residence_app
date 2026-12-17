@@ -72,7 +72,7 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'Bee Residence Gate Alert';
   const options = {
     body: payload.body || 'Visitor is waiting for gate entry approval.',
-    icon: '/favicon.svg',
+    icon: '/logo.jpg',
     badge: '/favicon.svg',
     tag: payload.tag || `bee-gate-${payload.requestId || Date.now()}`,
     renotify: true,
@@ -125,7 +125,7 @@ async function handleGateDecisionFromNotification(action, data) {
           body: decision === 'APPROVE'
             ? `Security gate notified to allow ${visitorName}.`
             : `Security gate notified of denial for ${visitorName}.`,
-          icon: '/favicon.svg',
+          icon: '/logo.jpg',
           badge: '/favicon.svg',
           tag: `bee-gate-done-${requestId}`
         }

@@ -29,7 +29,7 @@ export default function FormActionFooter({
           disabled={submitting}
           title={submitLabel}
           aria-label={submitLabel}
-          className="h-11 rounded-xl bg-gradient-to-br from-blue-600/85 via-blue-500/80 to-sky-500/85 dark:from-blue-600/85 dark:to-sky-500/80 backdrop-blur-md border border-white/75 dark:border-sky-300/45 text-white shadow-[0_8px_20px_-4px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.65)] hover:from-blue-600 hover:to-sky-500 inline-flex items-center justify-center active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+          className={`h-11 rounded-xl bg-gradient-to-br from-blue-600/85 via-blue-500/80 to-sky-500/85 dark:from-blue-600/85 dark:to-sky-500/80 backdrop-blur-md border border-white/75 dark:border-sky-300/45 text-white shadow-[0_8px_20px_-4px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.65)] hover:from-blue-600 hover:to-sky-500 inline-flex items-center justify-center active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer ${submitting ? 'bee-btn-shimmer' : ''}`}
         >
           {submitting ? (
             <Loader2 className="w-5 h-5 animate-spin" strokeWidth={2} />

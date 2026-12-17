@@ -4,6 +4,7 @@ import FormActionFooter from '../common/FormActionFooter';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useToast } from '../../context/ToastContext';
+import { sanitizeTenDigitPhone, isValidTenDigitPhone } from '../../utils/formatters';
 import confetti from 'canvas-confetti';
 import { User, Phone, Car } from 'lucide-react';
 
@@ -38,7 +39,8 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const nextValue = name === 'guestPhone' ? sanitizeTenDigitPhone(value) : value;
+    setFormData((prev) => ({ ...prev, [name]: nextValue }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: null }));
     }
@@ -49,11 +51,8 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
     if (!formData.guestName.trim()) newErrors.guestName = 'Guest name is required.';
     if (!formData.guestPhone.trim()) {
       newErrors.guestPhone = 'Contact phone number is required.';
-    } else {
-      const digits = formData.guestPhone.replace(/\D/g, '');
-      if (digits.length < 10) {
-        newErrors.guestPhone = 'Please enter a valid 10-digit phone number.';
-      }
+    } else if (!isValidTenDigitPhone(formData.guestPhone)) {
+      newErrors.guestPhone = 'Please enter a valid 10-digit phone number.';
     }
     if (!formData.expectedDate) newErrors.expectedDate = 'Please select expected date.';
     return newErrors;
@@ -173,6 +172,8 @@ export default function CreatePassModal({ isOpen, onClose, onPassCreated }) {
               <Phone className="w-4 h-4 text-blue-600 dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none" strokeWidth={1.5} />
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={10}
                 name="guestPhone"
                 value={formData.guestPhone}
                 onChange={handleChange}

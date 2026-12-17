@@ -40,7 +40,7 @@ export default function DashboardPage() {
   const [activeVisitorDetails, setActiveVisitorDetails] = useState(null);
 
   const handleDecisionClick = (visitor, decision) => {
-    submitVisitorDecision({
+    return submitVisitorDecision({
       visitor,
       decision,
       currentUser,

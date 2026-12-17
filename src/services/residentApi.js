@@ -171,6 +171,25 @@ export async function refreshAccessToken() {
 }
 
 const inFlightGetRequests = new Map();
+let activeApiRequests = 0;
+
+function emitApiActivity() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent('bee:api-activity', {
+      detail: { activeCount: activeApiRequests }
+    })
+  );
+}
+
+function trackApiActivity(promise) {
+  activeApiRequests += 1;
+  emitApiActivity();
+  return promise.finally(() => {
+    activeApiRequests = Math.max(0, activeApiRequests - 1);
+    emitApiActivity();
+  });
+}
 
 function deriveCreatedMessage(url, payload) {
   const rawMsg =
@@ -275,12 +294,14 @@ async function restRequest(path, options = {}) {
     return payload;
   })();
 
+  const trackedExec = _retried ? exec : trackApiActivity(exec);
+
   if (dedupeKey) {
-    inFlightGetRequests.set(dedupeKey, exec);
-    exec.finally(() => inFlightGetRequests.delete(dedupeKey));
+    inFlightGetRequests.set(dedupeKey, trackedExec);
+    trackedExec.finally(() => inFlightGetRequests.delete(dedupeKey));
   }
 
-  return exec;
+  return trackedExec;
 }
 
 async function webRequest(path, options = {}) {
@@ -335,12 +356,14 @@ async function webRequest(path, options = {}) {
     return payload;
   })();
 
+  const trackedExec = trackApiActivity(exec);
+
   if (dedupeKey) {
-    inFlightGetRequests.set(dedupeKey, exec);
-    exec.finally(() => inFlightGetRequests.delete(dedupeKey));
+    inFlightGetRequests.set(dedupeKey, trackedExec);
+    trackedExec.finally(() => inFlightGetRequests.delete(dedupeKey));
   }
 
-  return exec;
+  return trackedExec;
 }
 
 function generateIdempotencyKey(prefix = 'idemp') {

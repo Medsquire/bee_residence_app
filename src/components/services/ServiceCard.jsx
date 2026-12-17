@@ -3,7 +3,6 @@ import Badge from '../common/Badge';
 import { formatDate } from '../../utils/formatters';
 import {
   Wrench,
-  Clock,
   Calendar,
   UserCheck,
   Droplets,
@@ -25,7 +24,8 @@ import {
   Dumbbell,
   MapPin,
   CheckCheck,
-  RotateCcw
+  RotateCcw,
+  ChevronRight
 } from 'lucide-react';
 
 const CATEGORY_ICONS = {
@@ -94,7 +94,23 @@ const STATUS_VARIANTS = {
  */
 export default function ServiceCard({ ticket, onInspect, onDoneClick, onNotDoneClick }) {
   const CategoryIcon = CATEGORY_ICONS[ticket.category] || Wrench;
-  const slotWindow = (ticket.preferredTimeSlot || '').split(' ')[0];
+  const raisedDateLabel = ticket.createdAt ? formatDate(ticket.createdAt) : (ticket.preferredDate || '');
+  const isUrgent = String(ticket.urgency || '').trim().toLowerCase() === 'urgent';
+  const isCommonArea = ticket.complaintScope === 'Common Area';
+  const rawTitle = String(ticket.title || '').trim();
+  const rawDesc = String(ticket.description || '').trim();
+  const isTruncatedPrefix =
+    Boolean(rawTitle && rawDesc) &&
+    rawDesc.toLowerCase().startsWith(rawTitle.toLowerCase()) &&
+    rawDesc.length > rawTitle.length;
+  const displaySummary = isTruncatedPrefix ? rawDesc : (rawTitle || rawDesc || ticket.category);
+  const commonLocation =
+    ticket.commonAreaType === 'OUTSIDE' ||
+    !ticket.apartmentName ||
+    ticket.apartmentName === 'Outside Area' ||
+    ticket.apartmentName === 'Common Area'
+      ? `Outside Area${ticket.placeName ? ` · ${ticket.placeName}` : ''}`
+      : `${ticket.apartmentName}${ticket.tower ? ` · ${ticket.tower}` : ''}${ticket.placeName ? ` · ${ticket.placeName}` : ''}`;
 
   return (
     <div
@@ -107,96 +123,93 @@ export default function ServiceCard({ ticket, onInspect, onDoneClick, onNotDoneC
           onInspect(ticket);
         }
       }}
-      className="relative overflow-hidden glass-stat-white rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between gap-2.5 cursor-pointer group hover:-translate-y-0.5 active:scale-[0.99] transition-all"
+      className="relative overflow-hidden glass-stat-white rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 cursor-pointer group hover:-translate-y-0.5 active:scale-[0.99] transition-all"
     >
-      {/* Subtle glass highlight orb matching VisitorCard/Dashboard aesthetic */}
+      {/* Subtle glass highlight orb */}
       <div className="absolute -top-8 -right-8 w-24 h-24 rounded-full bg-sky-300/20 dark:bg-sky-400/10 blur-2xl pointer-events-none group-hover:bg-blue-400/25 transition-colors duration-300" />
 
-      <div className="relative z-10 flex items-start gap-2.5 sm:gap-3">
-        {/* Category Icon Tile */}
-        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl shrink-0 bg-gradient-to-br from-blue-500/15 to-sky-400/20 dark:from-blue-500/25 dark:to-sky-500/20 border border-blue-200/70 dark:border-sky-400/30 text-blue-600 dark:text-sky-300 flex items-center justify-center shadow-xs">
-          <CategoryIcon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.6} />
+      {/* 1. Header: Icon + Ticket ID on left, Urgency & Status on right */}
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl shrink-0 bg-gradient-to-br from-blue-500/15 to-sky-400/20 dark:from-blue-500/25 dark:to-sky-500/20 border border-blue-200/70 dark:border-sky-400/30 text-blue-600 dark:text-sky-300 flex items-center justify-center shadow-xs">
+            <CategoryIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" strokeWidth={1.6} />
+          </div>
+          <p className="font-mono text-xs font-semibold text-blue-700 dark:text-sky-300 truncate min-w-0">
+            {ticket.id}
+          </p>
         </div>
 
-        {/* Header content */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h4 className="font-medium text-black dark:text-white text-[13px] sm:text-sm leading-snug line-clamp-1">
-              {ticket.title}
-            </h4>
-            <Badge
-              variant={STATUS_VARIANTS[ticket.status] || 'neutral'}
-              size="sm"
-              className="shrink-0"
-            >
-              {ticket.status}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isUrgent && (
+            <Badge variant={URGENCY_VARIANTS.Urgent} size="sm">
+              {ticket.urgency}
             </Badge>
-          </div>
-
-          <div className="flex items-center justify-between gap-1.5 flex-wrap mt-1 text-[11px]">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <Badge variant="info" size="sm">
-                {ticket.category}
-              </Badge>
-              {ticket.complaintScope === 'Common Area' && (
-                <Badge variant="primary" size="sm">
-                  Common Area
-                </Badge>
-              )}
-              {ticket.complaintScope === 'Common Area' && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50/90 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700 text-[10px] font-medium text-blue-800 dark:text-sky-200">
-                  <MapPin className="w-2.5 h-2.5 shrink-0" />
-                  <span>
-                    {ticket.commonAreaType === 'OUTSIDE' || !ticket.apartmentName || ticket.apartmentName === 'Outside Area' || ticket.apartmentName === 'Common Area'
-                      ? `Outside Area${ticket.placeName ? ` · ${ticket.placeName}` : ''}`
-                      : `${ticket.apartmentName}${ticket.tower ? ` · ${ticket.tower}` : ''}${ticket.placeName ? ` · ${ticket.placeName}` : ''}`}
-                  </span>
-                </span>
-              )}
-              <span className="text-black/35 dark:text-slate-500">•</span>
-              <span className="font-mono font-medium text-black/65 dark:text-slate-300">
-                {ticket.id}
-              </span>
-            </div>
-
-            {/* Date positioned at TOP */}
-            <span className="inline-flex items-center gap-1 text-[11px] font-normal text-black/55 dark:text-slate-400 shrink-0">
-              <Clock className="w-3 h-3 text-blue-500 dark:text-sky-400 shrink-0" strokeWidth={1.5} />
-              <span>{formatDate(ticket.createdAt, false)}</span>
-            </span>
-          </div>
+          )}
+          <Badge variant={STATUS_VARIANTS[ticket.status] || 'neutral'} size="sm">
+            {ticket.status}
+          </Badge>
         </div>
       </div>
 
-      {/* Classified inline glass pills */}
-      <div className="relative z-10 flex items-center gap-1.5 flex-wrap">
-        <Badge variant={URGENCY_VARIANTS[ticket.urgency] || 'neutral'} size="sm">
-          {ticket.urgency}
-        </Badge>
+      {/* 2. Primary Issue Title / Summary + Category & Scope */}
+      <div className="relative z-10 space-y-2">
+        <h4 className="font-medium text-black dark:text-white text-[13px] sm:text-sm leading-snug line-clamp-2">
+          {displaySummary}
+        </h4>
 
-        {ticket.preferredDate && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs">
-            <Calendar className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
-            <span>
-              {ticket.preferredDate}
-              {slotWindow ? ` · ${slotWindow}` : ''}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Badge variant="info" size="sm">
+            {ticket.category}
+          </Badge>
+          {isCommonArea && (
+            <>
+              <Badge variant="primary" size="sm">
+                Common Area
+              </Badge>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50/90 dark:bg-slate-800/80 border border-blue-200/70 dark:border-slate-700 text-[10px] font-medium text-blue-800 dark:text-sky-200">
+                <MapPin className="w-2.5 h-2.5 shrink-0" />
+                <span>{commonLocation}</span>
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Footer Meta Strip: Raised Date / Technician / Photos + Details link */}
+      <div className="relative z-10 pt-2 border-t border-blue-100/60 dark:border-slate-700/70 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          {raisedDateLabel && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs">
+              <Calendar className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
+              <span>{raisedDateLabel}</span>
             </span>
-          </span>
-        )}
+          )}
 
-        {ticket.technician && (ticket.complaintScope !== 'Common Area' || ticket.status === 'Closed') && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs truncate max-w-full">
-            <UserCheck className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
-            <span className="truncate">{ticket.technician.name}</span>
-          </span>
-        )}
+          {ticket.technician && (!isCommonArea || ticket.status === 'Closed') && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs truncate max-w-full">
+              <UserCheck className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
+              <span className="truncate">{ticket.technician.name}</span>
+            </span>
+          )}
 
-        {ticket.photos && ticket.photos.length > 0 && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs">
-            <Camera className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
-            <span>{ticket.photos.length}</span>
-          </span>
-        )}
+          {ticket.photos && ticket.photos.length > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-slate-800/80 border border-white/85 dark:border-slate-700/75 text-[11px] font-medium text-black dark:text-white shadow-2xs">
+              <Camera className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.6} />
+              <span>{ticket.photos.length}</span>
+            </span>
+          )}
+
+          {isCommonArea && !raisedDateLabel && !ticket.technician && (!ticket.photos || ticket.photos.length === 0) && (
+            <span className="text-[11px] text-black/55 dark:text-slate-400">
+              Managed by RWA
+            </span>
+          )}
+        </div>
+
+        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-600 dark:text-sky-400 shrink-0 ml-auto">
+          <span>Details</span>
+          <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.8} />
+        </span>
       </div>
 
       {ticket.status === 'Completed' && (onDoneClick || onNotDoneClick) && (

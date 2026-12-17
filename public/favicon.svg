@@ -1,6 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <rect width="48" height="48" rx="12" fill="#0B132B"/>
-  <path d="M24 8L36 15V29L24 36L12 29V15L24 8Z" fill="#F59E0B" fill-opacity="0.15" stroke="#F59E0B" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M24 14L31 18V26L24 30L17 26V18L24 14Z" fill="#F59E0B"/>
-  <path d="M20 22H28M20 25H28" stroke="#0B132B" stroke-width="1.8" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="beeBlue" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="url(#beeBlue)" />
+  <rect x="12" y="18" width="10" height="19" rx="2" fill="#FFFFFF" fill-opacity="0.95" />
+  <rect x="24" y="11" width="12" height="26" rx="2.5" fill="#FFFFFF" />
+  <rect x="15" y="22" width="4" height="3" rx="0.8" fill="#2563EB" />
+  <rect x="15" y="27" width="4" height="3" rx="0.8" fill="#2563EB" />
+  <rect x="27.5" y="16" width="5" height="3.2" rx="0.8" fill="#0EA5E9" />
+  <rect x="27.5" y="21.5" width="5" height="3.2" rx="0.8" fill="#0EA5E9" />
+  <rect x="27.5" y="27" width="5" height="3.2" rx="0.8" fill="#0EA5E9" />
+  <path d="M9 37H39" stroke="#BAE6FD" stroke-width="2.2" stroke-linecap="round" />
 </svg>

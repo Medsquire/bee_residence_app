@@ -4,8 +4,10 @@ import PageHeader from '../components/common/PageHeader';
 import AddIconButton from '../components/common/AddIconButton';
 import SearchInput from '../components/common/SearchInput';
 import Badge from '../components/common/Badge';
-import Button from '../components/common/Button';
 import EmptyState from '../components/common/EmptyState';
+import FilterDropdown from '../components/common/FilterDropdown';
+import Pagination from '../components/common/Pagination';
+import { ShimmerCards, useCappedShimmer } from '../components/common/Shimmer';
 import VisitorCard from '../components/visitors/VisitorCard';
 import VisitorDetailsModal from '../components/visitors/VisitorDetailsModal';
 import PassCard from '../components/passes/PassCard';
@@ -33,14 +35,7 @@ const PASS_STATUS_TABS = [
   { id: 'Cancelled', label: 'Cancelled' }
 ];
 
-const CATEGORIES = [
-  'All Categories',
-  'Courier',
-  'Food Delivery',
-  'Friends',
-  'Service Technician',
-  'Other'
-];
+const VISITORS_PER_PAGE = 10;
 
 export default function VisitorsPage() {
   const { currentUser } = useAuth();
@@ -58,7 +53,9 @@ export default function VisitorsPage() {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [passStatusFilter, setPassStatusFilter] = useState('Active');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [isPageChanging, setIsPageChanging] = useState(false);
+  const showPageShimmer = useCappedShimmer(isPageChanging, 3000);
 
   const [activeVisitorDetails, setActiveVisitorDetails] = useState(null);
 
@@ -84,7 +81,7 @@ export default function VisitorsPage() {
   };
 
   const handleDecisionClick = (visitor, decision) => {
-    submitVisitorDecision({
+    return submitVisitorDecision({
       visitor,
       decision,
       currentUser,
@@ -96,13 +93,8 @@ export default function VisitorsPage() {
   // Filtered visitor list
   const filteredVisitors = useMemo(() => {
     return visitors.filter((v) => {
-      // Tab filter
+      // Status filter
       if (activeTab !== 'all' && v.status !== activeTab) {
-        return false;
-      }
-
-      // Category filter
-      if (selectedCategory !== 'All Categories' && v.category !== selectedCategory) {
         return false;
       }
 
@@ -120,7 +112,7 @@ export default function VisitorsPage() {
 
       return true;
     });
-  }, [visitors, activeTab, selectedCategory, searchQuery]);
+  }, [visitors, activeTab, searchQuery]);
 
   // Filtered pre-approved passes list
   const filteredPasses = useMemo(() => {
@@ -141,6 +133,42 @@ export default function VisitorsPage() {
       return true;
     });
   }, [preApprovedPasses, passStatusFilter, searchQuery]);
+
+  // Reset to page 1 when filters/tab/search change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, passStatusFilter, searchQuery]);
+
+  const activeTotalItems = activeTab === 'pre-approved' ? filteredPasses.length : filteredVisitors.length;
+  const totalPages = Math.max(1, Math.ceil(activeTotalItems / VISITORS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedVisitors = useMemo(() => {
+    const start = (safeCurrentPage - 1) * VISITORS_PER_PAGE;
+    return filteredVisitors.slice(start, start + VISITORS_PER_PAGE);
+  }, [filteredVisitors, safeCurrentPage]);
+
+  const paginatedPasses = useMemo(() => {
+    const start = (safeCurrentPage - 1) * VISITORS_PER_PAGE;
+    return filteredPasses.slice(start, start + VISITORS_PER_PAGE);
+  }, [filteredPasses, safeCurrentPage]);
+
+  const handlePageChange = (nextPage) => {
+    const target = Math.max(1, Math.min(nextPage, totalPages));
+    if (target === safeCurrentPage) return;
+    setIsPageChanging(true);
+    setCurrentPage(target);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    setTimeout(() => setIsPageChanging(false), 220);
+  };
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -170,113 +198,64 @@ export default function VisitorsPage() {
         }
       />
 
-      {/* Tabs bar - Horizontal sliding on mobile */}
-      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-blue-100/80 dark:border-slate-800">
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          const count =
-            tab.id === 'all'
-              ? visitors.length
-              : tab.id === 'pre-approved'
-                ? preApprovedPasses.length
-                : visitors.filter((v) => v.status === tab.id).length;
-
-          return (
-            <button
-              key={tab.id}
-              onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs whitespace-nowrap transition-all ${isActive
-                  ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white font-medium shadow-sm shadow-blue-500/25'
-                  : 'glass-stat-white font-normal text-black dark:text-white hover:text-blue-600 dark:hover:text-sky-400'
-                }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${isActive
-                    ? 'bg-white text-blue-700'
-                    : 'bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-sky-300'
-                  }`}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Sub-tabs for Pre-Approved Passes */}
-      {activeTab === 'pre-approved' && (
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1">
-          {PASS_STATUS_TABS.map((tab) => {
-            const isActive = passStatusFilter === tab.id;
-            const count =
-              tab.id === 'all'
-                ? preApprovedPasses.length
-                : preApprovedPasses.filter((p) => p.status === tab.id).length;
-
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setPassStatusFilter(tab.id)}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all ${isActive
-                    ? 'bg-blue-600 text-white font-medium shadow-xs'
-                    : 'glass-stat-white font-normal text-black dark:text-white hover:text-blue-600'
-                  }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${isActive
-                      ? 'bg-white text-blue-700'
-                      : 'bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-sky-300'
-                    }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Filters & Search row */}
-      {activeTab === 'pre-approved' ? (
+      {/* Search & Status Filter Dropdown Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
-          placeholder="Search by guest name, pass number, OTP, or vehicle plate..."
-          className="max-w-md w-full"
+          placeholder={
+            activeTab === 'pre-approved'
+              ? 'Search by guest name, pass number, OTP, or vehicle plate...'
+              : 'Search by visitor name, company, vehicle plate...'
+          }
+          className="w-full sm:max-w-md"
         />
-      ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-          <SearchInput
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder="Search by visitor name, company, vehicle plate..."
-            className="w-full sm:max-w-md"
-          />
 
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 flex-1 sm:flex-initial">
             <Filter className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" strokeWidth={1.5} />
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full sm:w-auto px-3 py-2.5 glass-input rounded-xl text-xs font-medium text-black dark:text-white focus:outline-none"
-            >
-              {CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+            <FilterDropdown
+              ariaLabel="Filter visitors by status"
+              value={activeTab}
+              onChange={handleTabChange}
+              className="flex-1 sm:w-52"
+              options={TABS.map((tab) => {
+                const count =
+                  tab.id === 'all'
+                    ? visitors.length
+                    : tab.id === 'pre-approved'
+                      ? preApprovedPasses.length
+                      : visitors.filter((v) => v.status === tab.id).length;
+                return { value: tab.id, label: `${tab.label} (${count})` };
+              })}
+            />
           </div>
+
+          {activeTab === 'pre-approved' && (
+            <FilterDropdown
+              ariaLabel="Filter pre-approved passes"
+              value={passStatusFilter}
+              onChange={setPassStatusFilter}
+              className="w-36 sm:w-40"
+              options={PASS_STATUS_TABS.map((tab) => {
+                const count =
+                  tab.id === 'all'
+                    ? preApprovedPasses.length
+                    : preApprovedPasses.filter((p) => p.status === tab.id).length;
+                return { value: tab.id, label: `${tab.label} (${count})` };
+              })}
+            />
+          )}
         </div>
-      )}
+      </div>
 
       {/* Main Content Area */}
-      {activeTab === 'pre-approved' ? (
+      {showPageShimmer ? (
+        <ShimmerCards count={4} />
+      ) : activeTab === 'pre-approved' ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-            {filteredPasses.map((pass) => (
+            {paginatedPasses.map((pass) => (
               <PassCard
                 key={pass.id}
                 pass={pass}
@@ -284,6 +263,15 @@ export default function VisitorsPage() {
               />
             ))}
           </div>
+
+          <Pagination
+            currentPage={safeCurrentPage}
+            totalPages={totalPages}
+            totalItems={filteredPasses.length}
+            pageSize={VISITORS_PER_PAGE}
+            visibleCount={paginatedPasses.length}
+            onPageChange={handlePageChange}
+          />
 
           {filteredPasses.length === 0 && (
             <EmptyState
@@ -300,15 +288,26 @@ export default function VisitorsPage() {
           )}
         </>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-          {filteredVisitors.map((visitor) => (
-            <VisitorCard
-              key={visitor.id}
-              visitor={visitor}
-              onInspect={(v) => setActiveVisitorDetails(v)}
-              onDecision={handleDecisionClick}
-            />
-          ))}
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+            {paginatedVisitors.map((visitor) => (
+              <VisitorCard
+                key={visitor.id}
+                visitor={visitor}
+                onInspect={(v) => setActiveVisitorDetails(v)}
+                onDecision={handleDecisionClick}
+              />
+            ))}
+          </div>
+
+          <Pagination
+            currentPage={safeCurrentPage}
+            totalPages={totalPages}
+            totalItems={filteredVisitors.length}
+            pageSize={VISITORS_PER_PAGE}
+            visibleCount={paginatedVisitors.length}
+            onPageChange={handlePageChange}
+          />
 
           {filteredVisitors.length === 0 && (
             <EmptyState
@@ -323,7 +322,7 @@ export default function VisitorsPage() {
               onAction={() => setIsCreatePassOpen(true)}
             />
           )}
-        </div>
+        </>
       )}
 
       {/* Visitor Modals */}

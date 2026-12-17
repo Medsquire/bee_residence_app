@@ -23,6 +23,7 @@ export default function MemberCard({ member, onEdit }) {
   const { addToast } = useToast();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [isImageOpen, setIsImageOpen] = useState(false);
   const avatarUrl =
     member.avatar ||
@@ -31,21 +32,26 @@ export default function MemberCard({ member, onEdit }) {
   const isCurrentActive = currentUser?.id === member.id;
 
   const handleDelete = async () => {
-    const res = await removeFamilyMember(member.id, currentUser);
-    if (!res?.success) {
+    setDeleting(true);
+    try {
+      const res = await removeFamilyMember(member.id, currentUser);
+      if (!res?.success) {
+        addToast({
+          title: 'Cannot Remove',
+          message: res?.error || 'Failed to remove member.',
+          type: 'error'
+        });
+        return;
+      }
       addToast({
-        title: 'Cannot Remove',
-        message: res?.error || 'Failed to remove member.',
-        type: 'error'
+        title: 'Member Removed',
+        message: `${member.name} removed from household.`,
+        type: 'info'
       });
-      return;
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
     }
-    addToast({
-      title: 'Member Removed',
-      message: `${member.name} removed from household.`,
-      type: 'info'
-    });
-    setConfirmDelete(false);
   };
 
   const handleSwitchToThisMember = () => {
@@ -170,6 +176,7 @@ export default function MemberCard({ member, onEdit }) {
         message={`Are you sure you want to remove ${member.name} from Flat 1204? They will lose shared access to visitor approvals and service requests.`}
         confirmText="Remove Member"
         variant="danger"
+        loading={deleting}
       />
 
       <ImagePreviewModal

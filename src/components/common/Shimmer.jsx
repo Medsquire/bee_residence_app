@@ -86,3 +86,24 @@ export function ShimmerDashboard({ kpiCount = 5, cardCount = 3 }) {
     </div>
   );
 }
+
+export function GlobalApiShimmerBar() {
+  const [activeRequests, setActiveRequests] = useState(0);
+
+  useEffect(() => {
+    const handleActivity = (e) => {
+      setActiveRequests(Number(e?.detail?.activeCount || 0));
+    };
+    window.addEventListener('bee:api-activity', handleActivity);
+    return () => window.removeEventListener('bee:api-activity', handleActivity);
+  }, []);
+
+  const visible = useCappedShimmer(activeRequests > 0, MAX_SHIMMER_MS);
+  if (!visible) return null;
+
+  return (
+    <div className="bee-global-shimmer-track" role="progressbar" aria-label="Loading">
+      <div className="bee-global-shimmer-fill" />
+    </div>
+  );
+}

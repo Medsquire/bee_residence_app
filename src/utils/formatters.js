@@ -2,6 +2,18 @@
  * Formatting and utility helpers for BEE Residence
  */
 
+export function sanitizeTenDigitPhone(value, preserveLastTenOnPrefill = false) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (preserveLastTenOnPrefill && digits.length > 10) {
+    return digits.slice(-10);
+  }
+  return digits.slice(0, 10);
+}
+
+export function isValidTenDigitPhone(value) {
+  return String(value || '').replace(/\D/g, '').length === 10;
+}
+
 export function formatPhone(phone) {
   if (!phone) return '';
   const cleaned = ('' + phone).replace(/\D/g, '');

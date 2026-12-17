@@ -23,6 +23,7 @@ export default function PetCard({ pet, onEdit }) {
   const { addToast } = useToast();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
 
   const fallbackPhoto =
@@ -32,22 +33,27 @@ export default function PetCard({ pet, onEdit }) {
 
   const photoUrl = pet.photo || fallbackPhoto;
 
-  const handleDelete = () => {
-    const res = deletePet(pet.id, currentUser);
-    if (!res?.success) {
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      const res = await deletePet(pet.id, currentUser);
+      if (!res?.success) {
+        addToast({
+          title: 'Error',
+          message: res?.error || 'Failed to remove pet record.',
+          type: 'error'
+        });
+        return;
+      }
       addToast({
-        title: 'Error',
-        message: res?.error || 'Failed to remove pet record.',
-        type: 'error'
+        title: 'Pet Record Removed',
+        message: `${pet.name} was removed from your household profile.`,
+        type: 'info'
       });
-      return;
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
     }
-    addToast({
-      title: 'Pet Record Removed',
-      message: `${pet.name} was removed from your household profile.`,
-      type: 'info'
-    });
-    setConfirmDelete(false);
   };
 
   return (
@@ -185,6 +191,7 @@ export default function PetCard({ pet, onEdit }) {
         message={`Are you sure you want to remove ${pet.name} (${pet.species}) from your household records?`}
         confirmText="Remove Pet"
         confirmVariant="danger"
+        loading={deleting}
       />
 
       {/* Full Photo Lightbox */}

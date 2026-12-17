@@ -196,6 +196,8 @@ export function sendResidentPushNotification({ title, body, tag, onClick }) {
   try {
     const notif = new window.Notification(title, {
       body,
+      icon: '/logo.jpg',
+      badge: '/favicon.svg',
       tag: tag || `bee-resident-${Date.now()}`,
       requireInteraction: true,
     });

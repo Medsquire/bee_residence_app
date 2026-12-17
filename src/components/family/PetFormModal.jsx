@@ -12,7 +12,8 @@ import {
   X,
   Upload,
   Sparkles,
-  Users
+  Users,
+  Loader2
 } from 'lucide-react';
 
 const PET_SPECIES_OPTIONS = [
@@ -47,6 +48,7 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null, onSwit
   });
 
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -134,42 +136,47 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null, onSwit
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!validate() || submitting) return;
 
-    if (isEditing) {
-      const res = updatePet(petToEdit.id, formData, currentUser);
-      if (res?.success) {
-        addToast({
-          title: 'Pet Profile Updated',
-          message: `${formData.name}'s details were updated.`,
-          type: 'success'
-        });
-        onClose();
+    setSubmitting(true);
+    try {
+      if (isEditing) {
+        const res = await updatePet(petToEdit.id, formData, currentUser);
+        if (res?.success) {
+          addToast({
+            title: 'Pet Profile Updated',
+            message: `${formData.name}'s details were updated.`,
+            type: 'success'
+          });
+          onClose();
+        } else {
+          addToast({
+            title: 'Update Failed',
+            message: res?.error || 'Could not update pet record.',
+            type: 'error'
+          });
+        }
       } else {
-        addToast({
-          title: 'Update Failed',
-          message: res?.error || 'Could not update pet record.',
-          type: 'error'
-        });
+        const res = await addPet(formData, currentUser);
+        if (res?.success) {
+          addToast({
+            title: 'Pet Registered',
+            message: `${formData.name} was successfully registered.`,
+            type: 'success'
+          });
+          onClose();
+        } else {
+          addToast({
+            title: 'Registration Failed',
+            message: res?.error || 'Could not add pet record.',
+            type: 'error'
+          });
+        }
       }
-    } else {
-      const res = addPet(formData, currentUser);
-      if (res?.success) {
-        addToast({
-          title: 'Pet Registered',
-          message: `${formData.name} was successfully registered for Flat 1204!`,
-          type: 'success'
-        });
-        onClose();
-      } else {
-        addToast({
-          title: 'Registration Failed',
-          message: res?.error || 'Could not add pet record.',
-          type: 'error'
-        });
-      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -404,16 +411,21 @@ export default function PetFormModal({ isOpen, onClose, petToEdit = null, onSwit
         <div className="pt-3 border-t border-blue-100/70 dark:border-slate-700/70 flex items-center justify-end gap-2.5">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="h-10 px-4 rounded-xl bg-white/70 dark:bg-slate-800 text-black dark:text-white border border-white/80 dark:border-slate-700 text-xs font-semibold hover:bg-white dark:hover:bg-slate-700 transition-all cursor-pointer"
+            className="h-10 px-4 rounded-xl bg-white/70 dark:bg-slate-800 text-black dark:text-white border border-white/80 dark:border-slate-700 text-xs font-semibold hover:bg-white dark:hover:bg-slate-700 transition-all disabled:opacity-50 cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="h-10 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 transition-all cursor-pointer"
+            disabled={submitting}
+            className={`h-10 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white font-semibold text-xs shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-sky-600 inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-60 cursor-pointer ${
+              submitting ? 'bee-btn-shimmer' : ''
+            }`}
           >
-            {isEditing ? 'Save Changes' : 'Register Pet'}
+            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{isEditing ? 'Save Changes' : 'Register Pet'}</span>
           </button>
         </div>
       </form>

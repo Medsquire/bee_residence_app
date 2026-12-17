@@ -5,6 +5,9 @@ import AddIconButton from '../components/common/AddIconButton';
 import SearchInput from '../components/common/SearchInput';
 import Badge from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
+import FilterDropdown from '../components/common/FilterDropdown';
+import Pagination from '../components/common/Pagination';
+import { ShimmerCards, useCappedShimmer } from '../components/common/Shimmer';
 import ServiceCard from '../components/services/ServiceCard';
 import ServiceRequestModal from '../components/services/ServiceRequestModal';
 import ServiceDetailsModal from '../components/services/ServiceDetailsModal';
@@ -20,9 +23,7 @@ import {
   CheckCheck,
   PauseCircle,
   XCircle,
-  Archive,
-  ChevronLeft,
-  ChevronRight
+  Archive
 } from 'lucide-react';
 
 const SERVICES_PER_PAGE = 10;
@@ -103,10 +104,14 @@ export default function ServicesPage() {
       .then((res) => {
         if (cancelled) return;
         const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-        const names = rows.flatMap((main) =>
-          (Array.isArray(main.subCategories) ? main.subCategories : [])
-            .map((s) => s.name)
-            .filter(Boolean)
+        const names = Array.from(
+          new Set(
+            rows.flatMap((main) =>
+              (Array.isArray(main.subCategories) ? main.subCategories : [])
+                .map((s) => s.name)
+                .filter(Boolean)
+            )
+          )
         );
         if (names.length > 0) setCategories(['All Categories', ...names]);
       })
@@ -127,6 +132,7 @@ export default function ServicesPage() {
   const [pagedItems, setPagedItems] = useState(null);
   const [pagedMeta, setPagedMeta] = useState(null);
   const [isPageLoading, setIsPageLoading] = useState(false);
+  const showPageShimmer = useCappedShimmer(isPageLoading, 3000);
 
   // Debounce search so API pagination doesn't fire on every keystroke
   useEffect(() => {
@@ -142,8 +148,7 @@ export default function ServicesPage() {
   }, [activeTab, selectedCategory, debouncedSearch]);
 
   const hasAdditionalLocalRows =
-    serviceRequests.length > (servicePagination?.total || 0) &&
-    (servicePagination?.total || 0) <= SERVICES_PER_PAGE;
+    serviceRequests.length > (servicePagination?.total || 0);
 
   const isDefaultUnfilteredPage1 =
     currentPage === 1 &&
@@ -365,104 +370,55 @@ export default function ServicesPage() {
           className="w-full sm:max-w-md"
         />
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <Filter className="w-4 h-4 text-blue-500 dark:text-sky-400 shrink-0" />
-          <select
+          <FilterDropdown
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="w-full sm:w-auto px-3 py-2.5 glass-input rounded-xl text-xs font-medium text-black dark:text-white focus:outline-none"
-          >
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedCategory}
+            options={categories}
+            ariaLabel="Filter services by category"
+            className="flex-1 sm:w-56"
+            menuMaxHeightClass="max-h-56"
+          />
         </div>
       </div>
 
       {/* Services Grid */}
-      <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 transition-opacity ${isPageLoading ? 'opacity-60' : 'opacity-100'}`}>
-        {filteredServices.map((ticket) => (
-          <ServiceCard
-            key={ticket.id}
-            ticket={ticket}
-            onInspect={(t) => {
-              setInspectAction(null);
-              setInspectTicket(t);
-            }}
-            onDoneClick={(t) => {
-              setInspectAction('done');
-              setInspectTicket(t);
-            }}
-            onNotDoneClick={(t) => {
-              setInspectAction('not_done');
-              setInspectTicket(t);
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Pagination Bar (shown when more than 10 services exist) */}
-      {(effectiveMeta.total > SERVICES_PER_PAGE || effectiveMeta.totalPages > 1) && (
-        <div className="glass-stat-white rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-          <span className="text-black/70 dark:text-slate-300 font-medium tabular-nums">
-            Showing {(currentPage - 1) * SERVICES_PER_PAGE + (filteredServices.length > 0 ? 1 : 0)}
-            –{(currentPage - 1) * SERVICES_PER_PAGE + filteredServices.length} of {effectiveMeta.total}
-          </span>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={currentPage <= 1 || isPageLoading}
-              onClick={() => handlePageChange(currentPage - 1)}
-              aria-label="Previous page"
-              className="h-8 px-2.5 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white inline-flex items-center gap-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Prev</span>
-            </button>
-
-            {Array.from({ length: effectiveMeta.totalPages }, (_, i) => i + 1)
-              .filter((p) => p === 1 || p === effectiveMeta.totalPages || Math.abs(p - currentPage) <= 1)
-              .map((pageNum, idx, arr) => {
-                const showEllipsis = idx > 0 && pageNum - arr[idx - 1] > 1;
-                const isActivePage = pageNum === currentPage;
-                return (
-                  <React.Fragment key={pageNum}>
-                    {showEllipsis && (
-                      <span className="px-1 text-slate-400 select-none">…</span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={isPageLoading}
-                      onClick={() => handlePageChange(pageNum)}
-                      aria-current={isActivePage ? 'page' : undefined}
-                      className={`w-8 h-8 rounded-xl text-xs font-semibold tabular-nums transition-all cursor-pointer ${
-                        isActivePage
-                          ? 'bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-xs'
-                          : 'bg-white/70 dark:bg-slate-800/70 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white hover:bg-white dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-
-            <button
-              type="button"
-              disabled={currentPage >= effectiveMeta.totalPages || isPageLoading}
-              onClick={() => handlePageChange(currentPage + 1)}
-              aria-label="Next page"
-              className="h-8 px-2.5 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-blue-100/80 dark:border-slate-700 text-black dark:text-white inline-flex items-center gap-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+      {showPageShimmer ? (
+        <ShimmerCards count={4} />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+          {filteredServices.map((ticket) => (
+            <ServiceCard
+              key={ticket.id}
+              ticket={ticket}
+              onInspect={(t) => {
+                setInspectAction(null);
+                setInspectTicket(t);
+              }}
+              onDoneClick={(t) => {
+                setInspectAction('done');
+                setInspectTicket(t);
+              }}
+              onNotDoneClick={(t) => {
+                setInspectAction('not_done');
+                setInspectTicket(t);
+              }}
+            />
+          ))}
         </div>
       )}
+
+      {/* Pagination Bar (shown when more than 10 services exist) */}
+      <Pagination
+        currentPage={currentPage}
+        totalPages={effectiveMeta.totalPages}
+        totalItems={effectiveMeta.total}
+        pageSize={SERVICES_PER_PAGE}
+        visibleCount={filteredServices.length}
+        disabled={isPageLoading}
+        onPageChange={handlePageChange}
+      />
 
       {!isPageLoading && filteredServices.length === 0 && (
         <EmptyState

@@ -13,18 +13,24 @@ export default function VehicleCard({ vehicle, onEdit }) {
   const { addToast } = useToast();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [isImageOpen, setIsImageOpen] = useState(false);
 
   const isEV = vehicle.type === 'Electric Vehicle';
 
-  const handleDelete = () => {
-    deleteVehicle(vehicle.id, currentUser);
-    addToast({
-      title: 'Vehicle Removed',
-      message: `${vehicle.registrationNumber} removed from household.`,
-      type: 'info'
-    });
-    setConfirmDelete(false);
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteVehicle(vehicle.id, currentUser);
+      addToast({
+        title: 'Vehicle Removed',
+        message: `${vehicle.registrationNumber} removed from household.`,
+        type: 'info'
+      });
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -157,6 +163,7 @@ export default function VehicleCard({ vehicle, onEdit }) {
         message={`Are you sure you want to remove ${vehicle.registrationNumber} (${vehicle.makeModel}) from Flat 1204? Society gate RFID access will be revoked.`}
         confirmText="Remove Vehicle"
         variant="danger"
+        loading={deleting}
       />
 
       {/* Full Size Vehicle Photo Lightbox */}

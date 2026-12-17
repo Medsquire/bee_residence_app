@@ -7,6 +7,7 @@ import ProfileAvatar from '../components/common/ProfileAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useToast } from '../context/ToastContext';
+import { sanitizeTenDigitPhone, isValidTenDigitPhone } from '../utils/formatters';
 import {
   User,
   Phone,
@@ -23,7 +24,8 @@ import {
   RefreshCw,
   KeyRound,
   Calendar,
-  Clock
+  Clock,
+  Pencil
 } from 'lucide-react';
 
 export default function ProfilePage() {
@@ -34,7 +36,13 @@ export default function ProfilePage() {
 
   const activeTenant = flatTenancies.find((t) => t.status === 'Approved' && t.isCurrentOccupant);
   const pendingTenancy = flatTenancies.find((t) => t.status === 'Pending');
-  const [tenantMode, setTenantMode] = useState('ADD_TENANT');
+  const orderedTenancies = [...flatTenancies].sort((a, b) => {
+    const timeDiff = new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    if (timeDiff !== 0) return timeDiff;
+    return Number(b.id || 0) - Number(a.id || 0);
+  });
+  const [tenantMode, setTenantMode] = useState('');
+  const [showAllTenancies, setShowAllTenancies] = useState(false);
   const [tenantSubmitting, setTenantSubmitting] = useState(false);
   const [tenantForm, setTenantForm] = useState({
     tenantName: '',
@@ -52,8 +60,7 @@ export default function ProfilePage() {
         addToast({ title: 'Name Required', message: 'Please enter the tenant full name.', type: 'error' });
         return;
       }
-      const digits = tenantForm.tenantPhone.replace(/\D/g, '');
-      if (digits.length < 10) {
+      if (!isValidTenDigitPhone(tenantForm.tenantPhone)) {
         addToast({ title: 'Phone Required', message: 'Please enter a valid 10-digit tenant mobile number.', type: 'error' });
         return;
       }
@@ -89,6 +96,7 @@ export default function ProfilePage() {
         type: 'success'
       });
       setTenantForm({ tenantName: '', tenantPhone: '', tenantEmail: '', leaseStartDate: '', leaseEndDate: '', notes: '' });
+      setTenantMode('');
     } finally {
       setTenantSubmitting(false);
     }
@@ -96,9 +104,11 @@ export default function ProfilePage() {
 
   const avatarUrl = typeof currentUser?.avatar === 'string' ? currentUser.avatar.trim() : '';
 
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileSubmitting, setProfileSubmitting] = useState(false);
   const [profileForm, setProfileForm] = useState({
     name: currentUser?.name || '',
-    phone: currentUser?.phone || '',
+    phone: sanitizeTenDigitPhone(currentUser?.phone, true),
     email: currentUser?.email || ''
   });
 
@@ -110,14 +120,34 @@ export default function ProfilePage() {
     smsAlerts: false
   });
 
-  const handleProfileSubmit = (e) => {
+  const handleProfileSubmit = async (e) => {
     e.preventDefault();
-    updateProfile(profileForm);
-    addToast({
-      title: 'Profile Saved',
-      message: 'Your personal information has been updated.',
-      type: 'success'
-    });
+    if (!isValidTenDigitPhone(profileForm.phone)) {
+      addToast({
+        title: 'Invalid Mobile Number',
+        message: 'Please enter a valid 10-digit mobile number.',
+        type: 'error'
+      });
+      return;
+    }
+    setProfileSubmitting(true);
+    try {
+      await Promise.resolve(
+        updateProfile({
+          ...profileForm,
+          phone: sanitizeTenDigitPhone(profileForm.phone)
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      setIsEditingProfile(false);
+      addToast({
+        title: 'Profile Saved',
+        message: 'Your personal information has been updated.',
+        type: 'success'
+      });
+    } finally {
+      setProfileSubmitting(false);
+    }
   };
 
   const handleTogglePref = (key) => {
@@ -192,10 +222,30 @@ export default function ProfilePage() {
 
       {/* Personal Details Form */}
       <div className="glass-card rounded-3xl p-4 sm:p-6 shadow-xs">
-          <h3 className="text-xs font-black text-blue-950 uppercase tracking-wider mb-4 flex items-center gap-2">
-            <User className="w-4 h-4 text-blue-600" />
-            <span>Personal Information</span>
-          </h3>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h3 className="text-xs font-black text-blue-950 uppercase tracking-wider flex items-center gap-2">
+              <User className="w-4 h-4 text-blue-600" />
+              <span>Personal Information</span>
+            </h3>
+            {!isEditingProfile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileForm({
+                    name: currentUser?.name || '',
+                    phone: sanitizeTenDigitPhone(currentUser?.phone, true),
+                    email: currentUser?.email || ''
+                  });
+                  setIsEditingProfile(true);
+                }}
+                aria-label="Edit personal information"
+                title="Edit personal information"
+                className="p-2 rounded-xl bg-white/80 hover:bg-blue-50 text-blue-600 border border-blue-200/70 transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
           <form onSubmit={handleProfileSubmit} className="space-y-3.5 sm:space-y-4">
             <div>
@@ -204,9 +254,12 @@ export default function ProfilePage() {
               </label>
               <input
                 type="text"
-                value={profileForm.name}
+                disabled={!isEditingProfile}
+                value={isEditingProfile ? profileForm.name : (currentUser?.name || profileForm.name)}
                 onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                className={`w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none ${
+                  !isEditingProfile ? 'opacity-80 cursor-not-allowed bg-slate-50/70' : ''
+                }`}
               />
             </div>
 
@@ -216,9 +269,15 @@ export default function ProfilePage() {
               </label>
               <input
                 type="tel"
-                value={profileForm.phone}
-                onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none font-mono"
+                inputMode="numeric"
+                maxLength={10}
+                disabled={!isEditingProfile}
+                value={isEditingProfile ? profileForm.phone : (currentUser?.phone || profileForm.phone)}
+                onChange={(e) => setProfileForm({ ...profileForm, phone: sanitizeTenDigitPhone(e.target.value) })}
+                placeholder="10-digit mobile number"
+                className={`w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none font-mono ${
+                  !isEditingProfile ? 'opacity-80 cursor-not-allowed bg-slate-50/70' : ''
+                }`}
               />
             </div>
 
@@ -228,15 +287,39 @@ export default function ProfilePage() {
               </label>
               <input
                 type="email"
-                value={profileForm.email}
+                disabled={!isEditingProfile}
+                value={isEditingProfile ? profileForm.email : (currentUser?.email || profileForm.email)}
                 onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none"
+                className={`w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none ${
+                  !isEditingProfile ? 'opacity-80 cursor-not-allowed bg-slate-50/70' : ''
+                }`}
               />
             </div>
 
-            <Button variant="primary" size="md" type="submit" className="w-full sm:w-auto">
-              Save Profile Changes
-            </Button>
+            {isEditingProfile && (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button variant="primary" size="md" type="submit" loading={profileSubmitting} className="w-full sm:w-auto">
+                  Update
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  type="button"
+                  disabled={profileSubmitting}
+                  onClick={() => {
+                    setProfileForm({
+                      name: currentUser?.name || '',
+                      phone: sanitizeTenDigitPhone(currentUser?.phone, true),
+                      email: currentUser?.email || ''
+                    });
+                    setIsEditingProfile(false);
+                  }}
+                  className="w-full sm:w-auto"
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
           </form>
       </div>
 
@@ -346,7 +429,7 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setTenantMode('ADD_TENANT')}
+                onClick={() => setTenantMode((prev) => (prev === 'ADD_TENANT' ? '' : 'ADD_TENANT'))}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   tenantMode === 'ADD_TENANT'
                     ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
@@ -360,7 +443,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 disabled={!activeTenant}
-                onClick={() => setTenantMode('REPLACE_TENANT')}
+                onClick={() => setTenantMode((prev) => (prev === 'REPLACE_TENANT' ? '' : 'REPLACE_TENANT'))}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
                   !activeTenant
                     ? 'opacity-45 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200'
@@ -376,7 +459,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 disabled={!activeTenant}
-                onClick={() => setTenantMode('REMOVE_TENANT')}
+                onClick={() => setTenantMode((prev) => (prev === 'REMOVE_TENANT' ? '' : 'REMOVE_TENANT'))}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
                   !activeTenant
                     ? 'opacity-45 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200'
@@ -390,7 +473,8 @@ export default function ProfilePage() {
               </button>
             </div>
 
-            <form onSubmit={handleTenantSubmit} className="space-y-3 p-4 rounded-2xl bg-white/70 border border-blue-100">
+            {tenantMode && (
+              <form onSubmit={handleTenantSubmit} className="space-y-3 p-4 rounded-2xl bg-white/70 border border-blue-100">
               {tenantMode === 'REMOVE_TENANT' ? (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-700">
@@ -429,8 +513,10 @@ export default function ProfilePage() {
                       </label>
                       <input
                         type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         value={tenantForm.tenantPhone}
-                        onChange={(e) => setTenantForm({ ...tenantForm, tenantPhone: e.target.value })}
+                        onChange={(e) => setTenantForm({ ...tenantForm, tenantPhone: sanitizeTenDigitPhone(e.target.value) })}
                         placeholder="10-digit mobile number"
                         className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none font-mono"
                       />
@@ -484,21 +570,43 @@ export default function ProfilePage() {
                       />
                     </div>
                   </div>
-                  <Button variant="primary" size="md" type="submit" loading={tenantSubmitting}>
-                    {tenantMode === 'REPLACE_TENANT' ? 'Replace Tenant Immediately' : 'Add New Tenant'}
-                  </Button>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Button variant="primary" size="md" type="submit" loading={tenantSubmitting}>
+                      {tenantMode === 'REPLACE_TENANT' ? 'Replace Tenant Immediately' : 'Add New Tenant'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      type="button"
+                      onClick={() => setTenantMode('')}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                 </>
               )}
-            </form>
+              </form>
+            )}
 
-            {flatTenancies.length > 0 && (
+            {orderedTenancies.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Tenancy Requests &amp; History (Flat {household?.flatNumber || currentUser?.flatNumber})</span>
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Tenancy Requests &amp; History (Flat {household?.flatNumber || currentUser?.flatNumber})</span>
+                  </p>
+                  {orderedTenancies.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTenancies((prev) => !prev)}
+                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700 px-2.5 py-1 rounded-lg bg-blue-50/80 hover:bg-blue-100/80 border border-blue-200/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      {showAllTenancies ? 'Show Latest' : 'View All'}
+                    </button>
+                  )}
+                </div>
                 <div className="space-y-2">
-                  {flatTenancies.map((t) => (
+                  {(showAllTenancies ? orderedTenancies : orderedTenancies.slice(0, 1)).map((t) => (
                     <div
                       key={t.id}
                       className="p-3 rounded-2xl bg-white/80 border border-blue-100 flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -535,17 +643,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Emergency Directory Contacts */}
-      <div className="glass-card rounded-3xl p-4 sm:p-6 shadow-xs">
-        <h3 className="text-xs font-black text-blue-950 uppercase tracking-wider mb-4 flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-blue-600" />
-          <span>Society Emergency & Helpdesk Directory</span>
-        </h3>
-
-        <div className="p-4 rounded-2xl bg-white/80 border border-blue-100 text-xs text-slate-500">
-          Emergency & helpdesk contact directory API is not yet available.
-        </div>
-      </div>
-
+  
       <ImagePreviewModal
         isOpen={isImageOpen}
         onClose={() => setIsImageOpen(false)}

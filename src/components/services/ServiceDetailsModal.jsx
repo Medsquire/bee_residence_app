@@ -178,45 +178,112 @@ export default function ServiceDetailsModal({ ticket: initialTicket, initialActi
         maxWidth="max-w-2xl"
       >
         <div className="space-y-3.5 sm:space-y-4">
-          {/* Top Summary Banner */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white/65 dark:bg-slate-800/75 border border-white/85 dark:border-slate-700/75 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <Badge variant="info" size="sm">
-                {ticket.category}
-              </Badge>
-              <div className="flex items-center gap-1.5">
-                <Badge variant={urgencyVariants[ticket.urgency] || 'neutral'} size="sm">
-                  Urgency: {ticket.urgency}
-                </Badge>
-                <Badge
-                  variant={
-                    ticket.status === 'Completed' || ticket.status === 'Closed'
-                      ? 'success'
-                      : ticket.status === 'Cancelled'
-                      ? 'danger'
-                      : ticket.status === 'On Hold'
-                      ? 'gold'
-                      : 'primary'
-                  }
-                  size="sm"
-                >
-                  {ticket.status}
-                </Badge>
+          {/* Top Summary Banner — Ordered Meta, Category, Description & Location */}
+          {(() => {
+            const rawTitle = String(ticket.title || '').trim();
+            const rawDesc = String(ticket.description || '').trim();
+            const isTruncatedPrefix =
+              Boolean(rawTitle && rawDesc) &&
+              rawDesc.toLowerCase().startsWith(rawTitle.toLowerCase()) &&
+              rawDesc.length > rawTitle.length;
+            const hasDistinctTitle = Boolean(
+              rawTitle &&
+              !isTruncatedPrefix &&
+              rawTitle.toLowerCase() !== rawDesc.toLowerCase()
+            );
+            const commonLocationText =
+              ticket.commonAreaType === 'OUTSIDE' ||
+              !ticket.apartmentName ||
+              ticket.apartmentName === 'Outside Area' ||
+              ticket.apartmentName === 'Common Area'
+                ? `Outside Area${ticket.placeName ? ` · ${ticket.placeName}` : ''}`
+                : `${ticket.apartmentName}${ticket.tower ? ` · ${ticket.tower}` : ''}${ticket.placeName ? ` · ${ticket.placeName}` : ''}`;
+
+            return (
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-white/65 dark:bg-slate-800/75 border border-white/85 dark:border-slate-700/75 shadow-xs space-y-3">
+                {/* 1. Header Row: Category + Urgency + Status */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Badge variant="info" size="sm">
+                      {ticket.category}
+                    </Badge>
+                    {isCommonArea && (
+                      <Badge variant="primary" size="sm">
+                        Common Area
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Badge variant={urgencyVariants[ticket.urgency] || 'neutral'} size="sm">
+                      {ticket.urgency}
+                    </Badge>
+                    <Badge
+                      variant={
+                        ticket.status === 'Completed' || ticket.status === 'Closed'
+                          ? 'success'
+                          : ticket.status === 'Cancelled'
+                          ? 'danger'
+                          : ticket.status === 'On Hold'
+                          ? 'gold'
+                          : 'primary'
+                      }
+                      size="sm"
+                    >
+                      {ticket.status}
+                    </Badge>
+                  </div>
+                </div>
+
+                {/* 2. Issue Details (cleanly deduplicated) */}
+                <div className="space-y-1">
+                  {hasDistinctTitle && (
+                    <h4 className="text-sm sm:text-base font-semibold text-black dark:text-white leading-snug">
+                      {rawTitle}
+                    </h4>
+                  )}
+                  <p className="text-xs sm:text-[13px] text-black/85 dark:text-slate-200 leading-relaxed">
+                    {rawDesc || rawTitle}
+                  </p>
+                </div>
+
+                {/* 3. Structured Ticket Info Row */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2.5 border-t border-blue-100/70 dark:border-slate-700/70 text-[11px]">
+                  <div className="p-2 rounded-xl bg-white/60 dark:bg-slate-900/45 border border-white/80 dark:border-slate-700/60">
+                    <span className="text-[10px] font-medium text-black/55 dark:text-slate-400 uppercase tracking-wider block">
+                      Ticket ID
+                    </span>
+                    <span className="font-mono font-semibold text-black dark:text-white">
+                      {ticket.id}
+                    </span>
+                  </div>
+
+                  <div className="p-2 rounded-xl bg-white/60 dark:bg-slate-900/45 border border-white/80 dark:border-slate-700/60">
+                    <span className="text-[10px] font-medium text-black/55 dark:text-slate-400 uppercase tracking-wider block">
+                      Raised On
+                    </span>
+                    <span className="font-medium text-black dark:text-white">
+                      {formatDate(ticket.createdAt)}
+                    </span>
+                  </div>
+
+                  <div className="col-span-2 sm:col-span-1 p-2 rounded-xl bg-white/60 dark:bg-slate-900/45 border border-white/80 dark:border-slate-700/60">
+                    <span className="text-[10px] font-medium text-black/55 dark:text-slate-400 uppercase tracking-wider block">
+                      {isCommonArea ? 'Area Location' : 'Request Area'}
+                    </span>
+                    <span className="font-medium text-black dark:text-white inline-flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-blue-600 dark:text-sky-400 shrink-0" />
+                      <span className="truncate">
+                        {isCommonArea
+                          ? commonLocationText
+                          : `${ticket.apartmentName || 'My Apartment'}${ticket.tower ? ` · ${ticket.tower}` : ''}`}
+                      </span>
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-            <h4 className="text-sm sm:text-base font-medium text-black dark:text-white">{ticket.title}</h4>
-            <p className="text-xs text-black/75 dark:text-slate-300 mt-1 leading-relaxed">{ticket.description}</p>
-            {isCommonArea && (
-              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/90 dark:bg-slate-900/70 border border-blue-200/70 dark:border-slate-700 text-[11px] font-medium text-blue-800 dark:text-sky-200">
-                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {ticket.commonAreaType === 'OUTSIDE' || !ticket.apartmentName || ticket.apartmentName === 'Outside Area' || ticket.apartmentName === 'Common Area'
-                    ? `Outside Area${ticket.placeName ? ` · ${ticket.placeName}` : ''}`
-                    : `${ticket.apartmentName}${ticket.tower ? ` · ${ticket.tower}` : ''}${ticket.placeName ? ` · ${ticket.placeName}` : ''}`}
-                </span>
-              </div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* Attached Photos Gallery if available */}
           {ticket.photos && ticket.photos.length > 0 && (
