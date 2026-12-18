@@ -155,12 +155,8 @@ export default function Layout() {
                 <span>Manage Tenant in Profile &amp; Settings</span>
               </button>
             </div>
-          ) : showShimmer ? (
-            location.pathname === '/dashboard' ? (
-              <ShimmerDashboard kpiCount={5} cardCount={3} />
-            ) : (
-              <ShimmerCards count={4} withImage={location.pathname === '/club-access'} />
-            )
+          ) : showShimmer && location.pathname !== '/dashboard' && location.pathname !== '/' ? (
+            <ShimmerCards count={4} withImage={location.pathname === '/club-access'} />
           ) : (
             <Outlet />
           )}

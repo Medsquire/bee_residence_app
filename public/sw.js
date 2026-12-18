@@ -70,14 +70,21 @@ self.addEventListener('push', (event) => {
   }
 
   const title = payload.title || 'Bee Residence Gate Alert';
+  const isGatePass =
+    payload.isGatePassRing === true ||
+    payload.isGatePassRing === 'true' ||
+    payload.type === 'GATE_ARRIVAL' ||
+    payload.type === 'GATE_RING' ||
+    payload.event === 'newGatePassRequest';
   const options = {
     body: payload.body || 'Visitor is waiting for gate entry approval.',
     icon: '/logo.jpg',
     badge: '/favicon.svg',
     tag: payload.tag || `bee-gate-${payload.requestId || Date.now()}`,
+    silent: false,
     renotify: true,
-    requireInteraction: true,
-    vibrate: [250, 100, 250, 100, 250],
+    requireInteraction: isGatePass,
+    vibrate: isGatePass ? [320, 120, 320, 120, 320] : [200, 100, 200],
     actions: Array.isArray(payload.actions) && payload.actions.length > 0
       ? payload.actions
       : payload.requestId
@@ -89,7 +96,18 @@ self.addEventListener('push', (event) => {
     data: payload
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, options),
+      isGatePass
+        ? self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+            clients.forEach((client) => {
+              client.postMessage({ type: 'BEE_PLAY_GATE_RING', payload });
+            });
+          })
+        : Promise.resolve()
+    ])
+  );
 });
 
 async function handleGateDecisionFromNotification(action, data) {

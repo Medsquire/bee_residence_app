@@ -11,6 +11,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { sanitizeTenDigitPhone, isValidTenDigitPhone } from '../utils/formatters';
 import beeLogo from '../assets/bee-property-logo.jpg';
+import loginBgDesktop from '../assets/login-bg-desktop.jpg';
+import loginBgMobile from '../assets/login-bg-mobile.jpg';
 
 const EMPTY_OTP = ['', '', '', '', '', ''];
 
@@ -163,34 +165,39 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6 relative overflow-hidden bg-gradient-to-br from-[#e8f2ff] via-[#dbeafe] to-[#e0e7ff] dark:from-[#070d1a] dark:via-[#0b1730] dark:to-[#0f172a]">
-      {/* Ambient liquid-glass refraction orbs visible behind frosted containers */}
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className="absolute -top-20 -left-16 w-80 h-80 rounded-full bg-blue-400/45 dark:bg-blue-500/25 blur-3xl" />
-        <div className="absolute top-1/3 -right-16 w-80 h-80 rounded-full bg-sky-300/45 dark:bg-sky-500/20 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-indigo-400/35 dark:bg-indigo-500/25 blur-3xl" />
-      </div>
+    <div className="min-h-screen flex items-center justify-center md:justify-end p-4 sm:p-6 md:pr-14 lg:pr-24 relative overflow-hidden bg-slate-950">
+      {/* Exact community facade architectural backdrop */}
+      <picture className="pointer-events-none fixed inset-0 z-0">
+        <source media="(min-width: 768px)" srcSet={loginBgDesktop} />
+        <img
+          src={loginBgMobile}
+          alt=""
+          aria-hidden="true"
+          className="w-full h-full object-cover object-center"
+        />
+      </picture>
+      <div className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b md:bg-gradient-to-r from-slate-950/35 via-slate-950/25 to-slate-950/72" />
 
       <div className="w-full max-w-sm sm:max-w-md relative z-10">
         {/* Compact Brand Mark */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-white/85 dark:border-white/20 shadow-[0_14px_30px_-8px_rgba(37,99,235,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] mb-3.5 p-2 overflow-hidden">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/90 backdrop-blur-xl border border-white/95 shadow-[0_14px_30px_-8px_rgba(15,23,42,0.45)] mb-3.5 p-2 overflow-hidden">
             <img
               src={beeLogo}
               alt="Bee Property Logo"
               className="w-full h-full object-contain rounded-xl"
             />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-medium text-black dark:text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight drop-shadow-sm">
             Bee Property
           </h1>
-          <p className="text-[11px] font-medium tracking-[0.16em] uppercase text-blue-600 dark:text-sky-400 mt-1">
+          <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-sky-300 mt-1">
             Resident Portal
           </p>
         </div>
 
         {/* Frosted Liquid-Glass Login Card */}
-        <div className="glass-login-card rounded-[30px] p-6 sm:p-7 relative overflow-hidden">
+        <div className="bg-white/88 dark:bg-slate-900/82 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.55)] rounded-[30px] p-6 sm:p-7 relative overflow-hidden">
           <div className="pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full bg-sky-300/25 dark:bg-sky-400/15 blur-2xl" />
           <div className="pointer-events-none absolute -bottom-10 -left-10 w-32 h-32 rounded-full bg-blue-400/20 dark:bg-indigo-500/15 blur-2xl" />
 

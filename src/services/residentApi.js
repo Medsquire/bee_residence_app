@@ -448,6 +448,24 @@ export const residentApi = {
   // -------------------------------------------------------------
   // Gate Passes & Visitor Requests (/api/v1/gate-passes & /security)
   // -------------------------------------------------------------
+  async getDashboardSummary(limit = 5) {
+    return restRequest(`/api/v1/gate-passes/dashboard-summary?limit=${encodeURIComponent(limit)}`, {
+      method: 'GET'
+    });
+  },
+
+  async getRecentSecurityAccessRequests({ limit = 5, propertyId = '', flatNumber = '' } = {}) {
+    const params = new URLSearchParams({
+      page: '1',
+      limit: String(limit)
+    });
+    if (propertyId) params.set('propertyId', String(propertyId));
+    if (flatNumber) params.set('flatNumber', String(flatNumber));
+    return restRequest(`/api/v1/security/access-requests?${params.toString()}`, {
+      method: 'GET'
+    });
+  },
+
   async getGatePasses(limit = 100) {
     return restRequest(`/api/v1/gate-passes?limit=${encodeURIComponent(limit)}`, {
       method: 'GET'

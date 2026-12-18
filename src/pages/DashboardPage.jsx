@@ -32,6 +32,8 @@ export default function DashboardPage() {
     activePassesCount,
     vehiclesCount,
     unreadNotificationsCount,
+    isDashboardCoreLoading,
+    isDashboardSecondaryLoading,
     decideVisitor
   } = useHousehold();
   const { addToast } = useToast();
@@ -49,7 +51,7 @@ export default function DashboardPage() {
     });
   };
 
-  const recentVisitors = visitors.slice(0, 3);
+  const recentVisitors = visitors.slice(0, 5);
 
   const overviewCards = [
     {
@@ -59,7 +61,8 @@ export default function DashboardPage() {
       icon: UserCheck,
       to: '/visitors',
       variant: 'blue',
-      hasPulse: pendingVisitorsCount > 0
+      hasPulse: pendingVisitorsCount > 0,
+      loading: isDashboardCoreLoading
     },
 
     {
@@ -68,7 +71,8 @@ export default function DashboardPage() {
       value: activePassesCount,
       icon: QrCode,
       to: '/visitors?tab=pre-approved',
-      variant: 'blue'
+      variant: 'blue',
+      loading: isDashboardCoreLoading
     },
     {
       id: 'services',
@@ -76,7 +80,8 @@ export default function DashboardPage() {
       value: activeServicesCount,
       icon: Wrench,
       to: '/services',
-      variant: 'white'
+      variant: 'white',
+      loading: isDashboardCoreLoading
     },
     {
       id: 'vehicles',
@@ -84,7 +89,8 @@ export default function DashboardPage() {
       value: vehiclesCount,
       icon: Car,
       to: '/vehicles',
-      variant: 'white'
+      variant: 'white',
+      loading: isDashboardSecondaryLoading
     },
     {
       id: 'family',
@@ -92,7 +98,8 @@ export default function DashboardPage() {
       value: members.length,
       icon: Users,
       to: '/family',
-      variant: 'blue'
+      variant: 'blue',
+      loading: isDashboardSecondaryLoading
     },
     {
       id: 'notifications',
@@ -101,7 +108,8 @@ export default function DashboardPage() {
       icon: Bell,
       to: '/notifications',
       variant: 'white',
-      hasPulse: unreadNotificationsCount > 0
+      hasPulse: unreadNotificationsCount > 0,
+      loading: isDashboardSecondaryLoading
     }
   ];
 
@@ -170,9 +178,13 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                  <span className="text-sm sm:text-base font-bold text-black dark:text-white tracking-tight leading-none tabular-nums">
-                    {card.value}
-                  </span>
+                  {card.loading ? (
+                    <span className="inline-block w-6 h-4 rounded-md bg-slate-200/80 dark:bg-slate-700 animate-pulse" />
+                  ) : (
+                    <span className="text-sm sm:text-base font-bold text-black dark:text-white tracking-tight leading-none tabular-nums">
+                      {card.value}
+                    </span>
+                  )}
                   {card.hasPulse && (
                     <span className="relative flex h-1.5 w-1.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-500 opacity-75" />
@@ -211,6 +223,12 @@ export default function DashboardPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {isDashboardCoreLoading && recentVisitors.length === 0 && (
+            <>
+              <div className="h-24 rounded-2xl bg-white/60 dark:bg-slate-800/60 border border-white/80 animate-pulse" />
+              <div className="h-24 rounded-2xl bg-white/60 dark:bg-slate-800/60 border border-white/80 animate-pulse" />
+            </>
+          )}
           {recentVisitors.map((visitor) => (
             <VisitorCard
               key={visitor.id}
@@ -220,7 +238,7 @@ export default function DashboardPage() {
             />
           ))}
 
-          {recentVisitors.length === 0 && (
+          {!isDashboardCoreLoading && recentVisitors.length === 0 && (
             <p className="text-xs text-slate-800 dark:text-slate-200 text-center py-6 col-span-full">
               No recent visitor logs.
             </p>

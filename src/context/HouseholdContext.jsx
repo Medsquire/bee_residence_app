@@ -19,7 +19,7 @@ const STORAGE_KEY = 'bee_residence_household_store_v2';
 const PASS_SECRET_CACHE_KEY = 'bee_residence_pass_secrets_v1';
 
 const ROUTE_SCOPE_NEEDS = {
-  dashboard: ['services', 'visitors', 'notifications', 'vehicles', 'members'],
+  dashboard: ['dashboard_fast'],
   visitors: ['visitors'],
   services: ['services', 'maintenance'],
   vehicles: ['vehicles'],
@@ -57,6 +57,18 @@ function savePassSecret(passId, secretObj) {
     existing[passId] = secretObj;
     localStorage.setItem(PASS_SECRET_CACHE_KEY, JSON.stringify(existing));
   } catch { /* ignore */ }
+}
+
+function isDisplayableVisitorRequest(r) {
+  if (!r || typeof r !== 'object') return false;
+  if (r.requestType === 'SECURITY_ARRIVAL' || r.source?.application === 'SECURITY') return true;
+  const linkedPass = r.issuedPassId && typeof r.issuedPassId === 'object' ? r.issuedPassId : null;
+  if (!linkedPass) return false;
+  return Boolean(
+    linkedPass.checkedInAt ||
+    linkedPass.checkedOutAt ||
+    String(linkedPass.status || '').toUpperCase() === 'USED'
+  );
 }
 
 function normalizeAccessRequestToVisitor(r) {
@@ -302,9 +314,19 @@ export function HouseholdProvider({ children }) {
     hasPrev: false
   });
   const [serviceStatusCounts, setServiceStatusCounts] = useState(null);
+  const [dashboardCounts, setDashboardCounts] = useState({
+    pendingVisitors: null,
+    activePasses: null,
+    activeServices: null
+  });
+  const [isDashboardCoreLoading, setIsDashboardCoreLoading] = useState(false);
+  const [isDashboardSecondaryLoading, setIsDashboardSecondaryLoading] = useState(false);
+  const summaryUnsupportedRef = useRef(false);
   const [serviceDataVersion, setServiceDataVersion] = useState(0);
   const sqlByTicketRef = useRef(new Map());
   const [preApprovedPasses, setPreApprovedPasses] = useState([]);
+  const preApprovedPassesRef = useRef([]);
+  preApprovedPassesRef.current = preApprovedPasses;
   const [flatTenancies, setFlatTenancies] = useState([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(() => Boolean(residentApi.getAccessToken()));
@@ -444,6 +466,211 @@ export function HouseholdProvider({ children }) {
         hhState.flatId ||
         (String(activeHouseholdId).startsWith('flat-') ? String(activeHouseholdId).slice(5) : '');
       const activeFlatNumber = userSnapshot?.flatNumber || hhState.flatNumber || '';
+
+      if (targetScope === 'dashboard') {
+        if (isPrivacyLocked) {
+          setServiceRequests([]);
+          setPreApprovedPasses([]);
+          setDashboardCounts({ pendingVisitors: 0, activePasses: 0, activeServices: 0 });
+          setData((prev) => ({
+            ...prev,
+            visitors: [],
+            vehicles: [],
+            pets: [],
+            members: [],
+            amenityBookings: []
+          }));
+          return;
+        }
+
+        // Stage 1: Hit lightweight Count + Top-5 Requests API first and render Dashboard UI immediately
+        setIsDashboardCoreLoading(true);
+        setIsInitialLoading(false);
+
+        let handledBySummary = false;
+        if (!summaryUnsupportedRef.current) {
+          try {
+            const sumPayload = await residentApi.getDashboardSummary(5);
+            const sumData = sumPayload?.data ?? sumPayload;
+            if (sumData && sumData.counts) {
+              handledBySummary = true;
+              setDashboardCounts({
+                pendingVisitors: Number(sumData.counts.pendingVisitors ?? 0),
+                activePasses: Number(sumData.counts.activePasses ?? 0),
+                activeServices: Number(sumData.counts.activeServices ?? 0)
+              });
+              const rawTop5 = Array.isArray(sumData.recentRequests) ? sumData.recentRequests : [];
+              const normalizedTop5 = rawTop5
+                .filter(isDisplayableVisitorRequest)
+                .map(normalizeAccessRequestToVisitor)
+                .filter(Boolean);
+              setData((prev) => ({ ...prev, visitors: normalizedTop5 }));
+              applyGateRequestAlerts(normalizedTop5);
+            }
+          } catch (err) {
+            if (err?.status === 404) {
+              summaryUnsupportedRef.current = true;
+            }
+          }
+        }
+
+        if (!handledBySummary) {
+          const [topReqsRes, svcCountRes, passCountRes] = await Promise.allSettled([
+            activePropertyId && activeFlatNumber
+              ? residentApi.getRecentSecurityAccessRequests({
+                  limit: 5,
+                  propertyId: activePropertyId,
+                  flatNumber: activeFlatNumber
+                })
+              : residentApi.getGatePassRequests(5),
+            residentApi.getServiceRequests(1, 1),
+            residentApi.getGatePasses(1)
+          ]);
+
+          let nextPending = null;
+          let nextServices = null;
+          let nextPasses = null;
+
+          if (topReqsRes.status === 'fulfilled' && topReqsRes.value) {
+            const p = topReqsRes.value;
+            const rawReqs = Array.isArray(p?.data?.items)
+              ? p.data.items
+              : Array.isArray(p?.data)
+                ? p.data
+                : Array.isArray(p)
+                  ? p
+                  : [];
+            const normalizedTop5 = rawReqs
+              .filter(isDisplayableVisitorRequest)
+              .map(normalizeAccessRequestToVisitor)
+              .filter(Boolean);
+            nextPending = normalizedTop5.filter((v) => v.status === 'Pending').length;
+            setData((prev) => ({ ...prev, visitors: normalizedTop5 }));
+            applyGateRequestAlerts(normalizedTop5);
+          }
+
+          if (svcCountRes.status === 'fulfilled' && svcCountRes.value) {
+            const counts = svcCountRes.value?.meta?.statusCounts;
+            if (counts) {
+              setServiceStatusCounts(counts);
+              if (typeof counts.active === 'number') {
+                nextServices = counts.active;
+              }
+            }
+          }
+
+          if (passCountRes.status === 'fulfilled' && passCountRes.value) {
+            const gp = passCountRes.value;
+            const passRows = Array.isArray(gp?.data) ? gp.data : [];
+            const totalPasses = gp?.meta?.pagination?.total;
+            nextPasses =
+              typeof totalPasses === 'number'
+                ? totalPasses
+                : passRows.filter((p) => !['REVOKED', 'EXPIRED', 'USED'].includes(p.status)).length;
+          }
+
+          setDashboardCounts({
+            pendingVisitors: nextPending,
+            activePasses: nextPasses,
+            activeServices: nextServices
+          });
+        }
+
+        setIsDashboardCoreLoading(false);
+
+        // Stage 2: Load remaining household counts (notifications, vehicles, family) in the background after Stage 1 binds
+        setIsDashboardSecondaryLoading(true);
+        Promise.allSettled([
+          residentApi.getNotifications(),
+          residentApi.getVehicles(),
+          activePropertyId ? residentApi.getResidents(activePropertyId, activeFlatId || undefined) : Promise.resolve(null)
+        ])
+          .then(([ntRes, vhRes, rsRes]) => {
+            const extractArr2 = (res) => {
+              if (!res || res.status !== 'fulfilled' || !res.value) return null;
+              const p = res.value;
+              if (Array.isArray(p)) return p;
+              if (Array.isArray(p.data)) return p.data;
+              if (Array.isArray(p.data?.items)) return p.data.items;
+              return [];
+            };
+            const nt = extractArr2(ntRes);
+            const vh = extractArr2(vhRes);
+            const rs = extractArr2(rsRes);
+
+            const normalizedNotifications = nt
+              ? nt.map((n) => ({
+                  ...n,
+                  category:
+                    n.notificationType === 'maintenance'
+                      ? 'Services'
+                      : n.notificationType === 'visitor'
+                        ? 'Visitors'
+                        : 'Community'
+                }))
+              : null;
+            const normalizedVehicles = vh
+              ? vh.map((v) => ({
+                  ...v,
+                  type: v.vehicleType || v.type || 'Car',
+                  registrationNumber: v.vehicleNumber || v.registrationNumber || '',
+                  makeModel: v.makeModel || '',
+                  color: v.color || '',
+                  ownerName: v.ownerName || 'Resident',
+                  parkingSlot: v.parkingSlot || ''
+                }))
+              : null;
+            const normalizedMembers = rs
+              ? rs
+                  .filter((r) => {
+                    if (activeFlatId && String(r.flatId || '') !== String(activeFlatId)) return false;
+                    if (!activeFlatId && activeFlatNumber && String(r.flatNumber || '') !== String(activeFlatNumber)) {
+                      return false;
+                    }
+                    if (liveMe?.isTemporaryOwner && liveMe?.activeTenancyId) {
+                      return (
+                        String(r.tenancyId || '') === String(liveMe.activeTenancyId) ||
+                        String(r.residentType || '').toLowerCase() === 'tenant'
+                      );
+                    }
+                    return !r.tenancyId && String(r.residentType || '').toLowerCase() !== 'tenant';
+                  })
+                  .map((r) => {
+                    const rel = r.residentType || 'Member';
+                    const isHeadMember =
+                      String(rel).toLowerCase().includes('head') || String(rel).toLowerCase() === 'owner';
+                    return {
+                      id: r.id,
+                      userId: r.userId || r.id,
+                      name: r.fullName || 'Resident',
+                      phone: r.phone || '',
+                      email: r.email || '',
+                      relationship: rel,
+                      role: isHeadMember ? 'HEAD' : 'MEMBER',
+                      isHead: isHeadMember,
+                      flatId: r.flatId || activeFlatId,
+                      flatNumber: r.flatNumber || activeFlatNumber,
+                      propertyId: r.propertyId || activePropertyId,
+                      blockName: r.blockName || '',
+                      floorNumber: r.floorNumber
+                    };
+                  })
+              : null;
+
+            if (normalizedNotifications || normalizedVehicles || normalizedMembers) {
+              setData((prev) => ({
+                ...prev,
+                ...(normalizedNotifications ? { notifications: normalizedNotifications } : {}),
+                ...(normalizedVehicles ? { vehicles: normalizedVehicles } : {}),
+                ...(normalizedMembers ? { members: normalizedMembers } : {})
+              }));
+            }
+          })
+          .finally(() => {
+            setIsDashboardSecondaryLoading(false);
+          });
+        return;
+      }
 
       const [srRes, maintRes, gpRes, gpReqRes, amenitiesRes, bookingsRes, announcementsRes, notificationsRes, vehiclesRes, petsRes, residentsRes, tenanciesRes] = await Promise.allSettled([
         needs.has('services') ? residentApi.getServiceRequests(1, 10) : Promise.resolve(null),
@@ -639,7 +866,7 @@ export function HouseholdProvider({ children }) {
               ? reqPayload
               : [];
         normalizedVisitors = rawReqs
-          .filter((r) => r.requestType === 'SECURITY_ARRIVAL' || r.source?.application === 'SECURITY')
+          .filter(isDisplayableVisitorRequest)
           .map(normalizeAccessRequestToVisitor)
           .filter(Boolean);
 
@@ -975,7 +1202,7 @@ export function HouseholdProvider({ children }) {
       return;
     }
 
-    if (!loadedScopesRef.current.has(routeScope)) {
+    if (!loadedScopesRef.current.has(routeScope) && routeScope !== 'dashboard') {
       setIsInitialLoading(true);
     }
     refreshBackendData(routeScope);
@@ -1055,6 +1282,13 @@ export function HouseholdProvider({ children }) {
 
       if (incoming.status === 'Pending') {
         seenPendingIdsRef.current.add(incoming.id);
+        if (isNewPending) {
+          setDashboardCounts((c) =>
+            typeof c.pendingVisitors === 'number'
+              ? { ...c, pendingVisitors: c.pendingVisitors + 1 }
+              : c
+          );
+        }
       }
       seenVisitorRingsRef.current[incoming.id] = Math.max(prevRingCount, incoming.ringCount || 0);
 
@@ -1115,6 +1349,11 @@ export function HouseholdProvider({ children }) {
       if (seenPendingIdsRef.current) {
         seenPendingIdsRef.current.delete(targetId);
       }
+      setDashboardCounts((c) =>
+        typeof c.pendingVisitors === 'number' && c.pendingVisitors > 0
+          ? { ...c, pendingVisitors: c.pendingVisitors - 1 }
+          : c
+      );
 
       setData((prev) => ({
         ...prev,
@@ -1146,23 +1385,129 @@ export function HouseholdProvider({ children }) {
       if (!passPublicId) return;
       if (payload.event === 'gatePassCheckedIn') {
         const inAt = payload.checkedInAt || payload.pass?.checkedInAt || new Date().toISOString();
-        setData((prev) => ({
-          ...prev,
-          visitors: (prev.visitors || []).map((v) =>
-            v.passPublicId === passPublicId ? { ...v, checkedInAt: inAt } : v
+        const passObj = payload.pass || {};
+        const wasActivePrePass =
+          preApprovedPassesRef.current.some((p) => p.id === passPublicId && p.status === 'Active') ||
+          String(passObj.sourceApplication || '').toUpperCase() === 'RESIDENCE';
+        setPreApprovedPasses((prev) =>
+          (prev || []).map((p) =>
+            p.id === passPublicId ? { ...p, status: 'Used', checkedInAt: inAt } : p
           )
-        }));
+        );
+        if (wasActivePrePass) {
+          setDashboardCounts((c) =>
+            typeof c.activePasses === 'number' && c.activePasses > 0
+              ? { ...c, activePasses: c.activePasses - 1 }
+              : c
+          );
+        }
+        setData((prev) => {
+          const existing = prev.visitors || [];
+          const hasMatch = existing.some((v) => v.passPublicId === passPublicId || v.id === passPublicId);
+          if (hasMatch) {
+            return {
+              ...prev,
+              visitors: existing.map((v) =>
+                v.passPublicId === passPublicId || v.id === passPublicId
+                  ? { ...v, status: 'Completed', checkedInAt: inAt }
+                  : v
+              )
+            };
+          }
+          const visitedEntry = {
+            id: passPublicId,
+            accessRequestId: passObj.requestId?.publicId || passPublicId,
+            passPublicId,
+            name: passObj.visitor?.name || 'Pre-Approved Guest',
+            phone: passObj.visitor?.phoneSnapshot || '',
+            company: passObj.visitor?.organization || '',
+            category: passObj.passType === 'DELIVERY' ? 'Courier' : 'Friends',
+            purpose: passObj.visitor?.purpose || 'Gate Pass OTP Entry',
+            vehicleNumber: passObj.visitor?.vehicleNumber || '',
+            photo: '',
+            propertyId: passObj.propertyId,
+            apartmentName: passObj.apartmentName || '',
+            flatNumber: passObj.flatNumber || '',
+            gate: payload.gate || passObj.accessGate || 'Main Gate',
+            gateNumber: payload.gate || passObj.accessGate || 'Main Gate',
+            arrivedAt: inAt,
+            checkedInAt: inAt,
+            exitedAt: '',
+            status: 'Completed',
+            decisionById: '',
+            decisionBy: passObj.issuedByName || '',
+            decidedAt: passObj.createdAt || inAt,
+            residentName: '',
+            ringCount: 0,
+            lastRingAt: null
+          };
+          return { ...prev, visitors: [visitedEntry, ...existing] };
+        });
       }
       if (payload.event === 'gatePassCheckedOut') {
         const outAt = payload.checkedOutAt || payload.pass?.checkedOutAt || new Date().toISOString();
         setData((prev) => ({
           ...prev,
           visitors: (prev.visitors || []).map((v) =>
-            v.passPublicId === passPublicId ? { ...v, status: 'Completed', exitedAt: outAt } : v
+            v.passPublicId === passPublicId || v.id === passPublicId
+              ? { ...v, status: 'Completed', exitedAt: outAt }
+              : v
           )
         }));
       }
     };
+
+    const handleNotificationEvent = (payload = {}) => {
+      const title = payload.title || 'Bee Residence Notification';
+      const message = payload.message || payload.body || '';
+      if (!title && !message) return;
+      const notifId = payload.id || payload.relatedId || `sock-${Date.now()}`;
+      const isGatePass = payload.isGatePassRing === true || payload.isGatePassRing === 'true';
+      setData((prev) => {
+        const existing = new Set((prev.notifications || []).map((n) => n.id));
+        if (existing.has(notifId)) return prev;
+        return {
+          ...prev,
+          notifications: [
+            {
+              id: notifId,
+              title,
+              message,
+              category: payload.category || 'Community',
+              link: payload.route || payload.url || '/notifications',
+              timestamp: payload.createdAt || new Date().toISOString(),
+              isRead: false
+            },
+            ...(prev.notifications || [])
+          ]
+        };
+      });
+      if (isGatePass) {
+        playDoorbellChime('ring');
+      }
+      if (typeof document !== 'undefined' && document.hidden) {
+        sendResidentPushNotification({
+          title,
+          body: message,
+          tag: notifId,
+          onClick: () => {
+            const target = payload.url || payload.route || '/notifications';
+            if (window.location.pathname !== target) {
+              window.history.pushState({}, '', target);
+            }
+          }
+        });
+      }
+    };
+
+    const handleSwMessage = (event) => {
+      if (event?.data?.type === 'BEE_PLAY_GATE_RING') {
+        playDoorbellChime('ring');
+      }
+    };
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
 
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
@@ -1171,8 +1516,12 @@ export function HouseholdProvider({ children }) {
     socket.on('gatePassRejected', handleDecisionEvent);
     socket.on('gatePassCheckedIn', handleMovementEvent);
     socket.on('gatePassCheckedOut', handleMovementEvent);
+    socket.on('notification:new', handleNotificationEvent);
 
     return () => {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibility);
       }
@@ -1183,6 +1532,7 @@ export function HouseholdProvider({ children }) {
       socket.off('gatePassRejected', handleDecisionEvent);
       socket.off('gatePassCheckedIn', handleMovementEvent);
       socket.off('gatePassCheckedOut', handleMovementEvent);
+      socket.off('notification:new', handleNotificationEvent);
       socket.disconnect();
     };
   }, [activeUserKey, syncPendingGateRequestsOnce]);
@@ -1207,6 +1557,7 @@ export function HouseholdProvider({ children }) {
         : 'APPROVE';
     try {
       await residentApi.decideAccessRequest(requestId, apiDecision);
+      setDashboardCounts((c) => ({ ...c, pendingVisitors: null }));
       await refreshBackendData('visitors');
       logActivity(
         user?.name || 'Resident',
@@ -1811,6 +2162,8 @@ export function HouseholdProvider({ children }) {
     submitTenantRequest,
     isLoadingBackend,
     isInitialLoading,
+    isDashboardCoreLoading,
+    isDashboardSecondaryLoading,
     refreshBackendData,
     addServiceRequest,
     closeServiceRequest,
@@ -1823,12 +2176,20 @@ export function HouseholdProvider({ children }) {
     dismissGateAlert: () => setActiveGateAlert(null),
 
     // Derived counters
-    pendingVisitorsCount: resolvedVisitors.filter((v) => v.status === 'Pending').length,
+    pendingVisitorsCount:
+      typeof dashboardCounts.pendingVisitors === 'number' && activeRouteScopeRef.current === 'dashboard'
+        ? dashboardCounts.pendingVisitors
+        : resolvedVisitors.filter((v) => v.status === 'Pending').length,
     activeServicesCount:
       serviceStatusCounts && typeof serviceStatusCounts.active === 'number'
         ? serviceStatusCounts.active
-        : serviceRequests.filter((s) => !['Closed', 'Resolved', 'Completed', 'Cancelled', 'CLOSED', 'RESOLVED', 'CANCELLED'].includes(s.status)).length,
-    activePassesCount: preApprovedPasses.filter((p) => !['REVOKED', 'EXPIRED', 'USED'].includes(p.status)).length,
+        : typeof dashboardCounts.activeServices === 'number'
+          ? dashboardCounts.activeServices
+          : serviceRequests.filter((s) => !['Closed', 'Resolved', 'Completed', 'Cancelled', 'CLOSED', 'RESOLVED', 'CANCELLED'].includes(s.status)).length,
+    activePassesCount:
+      typeof dashboardCounts.activePasses === 'number' && activeRouteScopeRef.current === 'dashboard'
+        ? dashboardCounts.activePasses
+        : preApprovedPasses.filter((p) => !['REVOKED', 'EXPIRED', 'USED'].includes(p.status)).length,
     vehiclesCount: data.vehicles.length,
     unreadNotificationsCount: data.notifications.filter((n) => !n.isRead).length,
 
